@@ -8,6 +8,7 @@ dev="$tool_root/bin/gnodev"
 treasury=gno.land/r/grant_rooms_smoke/treasury
 vendor=gno.land/r/grant_rooms_smoke/vendor
 grant_rooms=gno.land/r/ayobami/grantrooms
+grant_vendor=gno.land/r/ayobami/grantvendor
 
 if [[ ! -x "$key" || ! -x "$dev" || ! -d "$tool_root/source" ]]; then
   printf '%s\n' 'Run bash scripts/bootstrap-gno.sh from the checkout first.' >&2
@@ -60,7 +61,8 @@ test -n "$payee" && test -n "$blue_manager" && test -n "$red_manager"
 "$dev" local -C "$repo_root/fixtures/local-smoke" -root "$tool_root/source" \
   -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
   -add-account payee=100000000ugnot,1000000utest -no-watch -no-web \
-  -node-rpc-listener "127.0.0.1:$port" vendor treasury "$repo_root/realms/grantrooms" >"$run_dir/node.log" 2>&1 &
+  -node-rpc-listener "127.0.0.1:$port" vendor treasury \
+  "$repo_root/realms/grantrooms" "$repo_root/realms/grantvendor" >"$run_dir/node.log" 2>&1 &
 node_pid=$!
 
 render() {
@@ -80,8 +82,22 @@ call() {
   local pkgpath="$1"; shift
   tx call -pkgpath "$pkgpath" "$@"
 }
+query_value() {
+  "$key" query -remote "$rpc" vm/qeval -data "$1.$2" | sed -n 's/^data: //p'
+}
 evaluate() {
-  "$key" query -remote "$rpc" vm/qeval -data "$grant_rooms.$1" | sed -n 's/^data: //p'
+  query_value "$grant_rooms" "$1"
+}
+invoice_value() {
+  query_value "$grant_vendor" "$1"
+}
+expect_invoice_query_rejected() {
+  local reason="$1"; shift
+  if "$key" query -remote "$rpc" vm/qeval -data "$grant_vendor.$1" >"$run_dir/query.log" 2>&1; then
+    printf '%s\n' 'Expected an invoice query to be rejected' >&2
+    exit 1
+  fi
+  grep -Fq "$reason" "$run_dir/query.log"
 }
 expect_rejected() {
   local reason="$1"; shift
@@ -153,6 +169,32 @@ test "$(evaluate 'ReadRoomBalance(1).Available')" = '(5000000 int64)'
 test "$(evaluate 'ReadRoomBalance(2).Untracked')" = '(0 int64)'
 test "$(bank_balance "$red_address")" = 5000000
 printf '%s\n' 'PASS: owner deposits stay isolated and direct transfers do not increase spendable funding'
+
+expect_invoice_query_rejected 'invoice not found' 'ReadPayableInvoice(1).Amount'
+expect_rejected 'invalid room address' "$grant_vendor" -func IssueInvoice -args invalid -args 1000000 -args AV-104 payee
+expect_rejected 'invoice amount must be positive' "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 0 -args AV-104 payee
+expect_rejected 'invoice reference must contain' "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 1000000 -args ' ' payee
+expect_rejected 'invoice management does not accept attached funds' "$grant_vendor" -func IssueInvoice \
+  -send 1000000ugnot -args "$blue_address" -args 1000000 -args AV-104 payee
+call "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 1000000 -args ' AV-104 ' payee
+test "$(invoice_value 'ReadInvoice(1).ID')" = '(1 int64)'
+test "$(invoice_value 'ReadInvoice(1).Reference')" = '("AV-104" string)'
+test "$(invoice_value 'ReadInvoice(1).Room')" = "(\"$blue_address\" .uverse.address)"
+test "$(invoice_value 'ReadInvoice(1).Issuer')" = "(\"$payee\" .uverse.address)"
+test "$(invoice_value 'ReadPayableInvoice(1).Recipient')" = "(\"$payee\" .uverse.address)"
+test "$(invoice_value 'ReadPayableInvoice(1).Amount')" = '(1000000 int64)'
+test "$(invoice_value 'ReadPayableInvoice(1).Denom')" = '("ugnot" string)'
+expect_rejected 'invoice issuer required' "$grant_vendor" -func VoidInvoice -args 1 blue
+test "$(invoice_value 'ReadInvoice(1).State')" = '("open" string)'
+call "$grant_vendor" -func VoidInvoice -args 1 payee
+test "$(invoice_value 'ReadInvoice(1).State')" = '("voided" string)'
+test "$(invoice_value 'ReadInvoice(1).Amount')" = '(1000000 int64)'
+test "$(invoice_value 'ReadInvoice(1).Recipient')" = "(\"$payee\" .uverse.address)"
+expect_invoice_query_rejected 'invoice is not open' 'ReadPayableInvoice(1).Amount'
+expect_rejected 'invoice is not open' "$grant_vendor" -func VoidInvoice -args 1 payee
+call "$grant_vendor" -func IssueInvoice -args "$red_address" -args 2000000 -args AV-105 payee
+test "$(invoice_value 'ReadPayableInvoice(2).Room')" = "(\"$red_address\" .uverse.address)"
+printf '%s\n' 'PASS: invoices fix payment terms, require the issuer to void, and exclude missing or voided invoices from payment'
 
 call "$treasury" -func Open -args blue blue
 call "$treasury" -func Open -args red red

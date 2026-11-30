@@ -31,6 +31,12 @@ Use `ReadProgram`, `ReadRoom`, or the one-based `ProgramRoomID` to inspect the c
 
 The owner funds a room by calling `FundRoom(roomID)` with a native `ugnot` send. Deposits can be split across calls up to the planned allocation. Use `ReadRoomBalance(roomID)` to reconcile allocated, funded, spent, native, available, untracked, and shortfall amounts. Direct transfers appear as untracked funds and do not increase the spendable budget. Invoice payments are tracked in [#5](https://github.com/Ay-obami/grant-rooms/issues/5).
 
+## Vendor invoice realm
+
+The realm at `gno.land/r/ayobami/grantvendor` exposes `IssueInvoice(roomAddress, amount, reference)` and `VoidInvoice(invoiceID)`. The signer is both issuer and payout recipient. The invoice binds the selected room, positive integer `ugnot` amount, and short public reference. Only the issuer can void an open invoice. Issuing and voiding reject attached funds.
+
+Use `ReadInvoice` to inspect committed terms and status. Use `ReadPayableInvoice` for payment eligibility. A missing or voided invoice won’t return payable terms. The smoke test verifies both reader paths with signed vendor and non-vendor calls.
+
 ## Build backlog
 
 | Work | Issues |
