@@ -2,6 +2,8 @@ package grantrooms
 
 import (
 	"chain"
+	"chain/banker"
+	"chain/runtime"
 	"chain/runtime/unsafe"
 	"crypto/bech32"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 
 const maxLabelBytes = 80
 const maxID = 9223372036854775807
+const grantDenom = "ugnot"
 
 type Program struct {
 	ID        int64
@@ -28,6 +31,18 @@ type Room struct {
 	Team        string
 	Treasury    address
 	Allocated   int64
+	Funded      int64
+	Spent       int64
+}
+
+type RoomBalance struct {
+	Allocated int64
+	Funded    int64
+	Spent     int64
+	Native    int64
+	Available int64
+	Untracked int64
+	Shortfall int64
 }
 
 var (
@@ -133,6 +148,50 @@ func ReadRoom(id int64) Room {
 		panic("room not found")
 	}
 	return room
+}
+
+// FundRoom moves the owning funder's attached coins into the grant treasury.
+func FundRoom(cur realm, roomID int64) int64 {
+	runtime.AssertOriginCall()
+	caller := cur.Previous()
+	if !caller.IsUserCall() {
+		panic("direct user call required")
+	}
+	room := ReadRoom(roomID)
+	if ReadProgram(room.ProgramID).Owner != caller.Address() {
+		panic("program owner required")
+	}
+	coins := unsafe.OriginSend()
+	if len(coins) != 1 || coins[0].Denom != grantDenom || coins[0].Amount <= 0 {
+		panic("attach a positive ugnot amount only")
+	}
+	amount := coins[0].Amount
+	if amount > room.Allocated-room.Funded {
+		panic("funding exceeds room allocation")
+	}
+	banker.NewBanker(banker.BankerTypeOriginSend, cur).SendCoins(cur.Address(), room.Treasury, coins)
+	room.Funded += amount
+	rooms[roomID] = room
+	return room.Funded
+}
+
+// ReadRoomBalance reconciles the recorded funding with the native treasury.
+func ReadRoomBalance(id int64) RoomBalance {
+	room := ReadRoom(id)
+	native := banker.NewReadonlyBanker().GetCoin(room.Treasury, grantDenom)
+	tracked := room.Funded - room.Spent
+	balance := RoomBalance{
+		Allocated: room.Allocated, Funded: room.Funded, Spent: room.Spent,
+		Native: native, Available: tracked,
+	}
+	if native > tracked {
+		balance.Untracked = native - tracked
+	}
+	if native < tracked {
+		balance.Shortfall = tracked - native
+		balance.Available = native
+	}
+	return balance
 }
 
 // ProgramRoomID returns the room at a one-based position in creation order.

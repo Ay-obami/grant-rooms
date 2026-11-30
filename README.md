@@ -27,7 +27,9 @@ The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno
 
 The realm at `gno.land/r/ayobami/grantrooms` exposes `CreateProgram(name, template)` and `AddRoom(programID, name, team, manager, allocated)`. The program owner creates its rooms. Each room starts with one fixed manager and a planned allocation in integer `ugnot`. Setup calls require a direct user signature and reject attached funds.
 
-Use `ReadProgram`, `ReadRoom`, or the one-based `ProgramRoomID` to inspect the committed records. Room IDs are unique across programs. Each treasury is derived from the deployed realm’s package path and `rooms/<roomID>`, independent of the room’s name. Real funding and invoice payments are tracked in [#3](https://github.com/Ay-obami/grant-rooms/issues/3) and [#5](https://github.com/Ay-obami/grant-rooms/issues/5).
+Use `ReadProgram`, `ReadRoom`, or the one-based `ProgramRoomID` to inspect the committed records. Room IDs are unique across programs. Each treasury is derived from the deployed realm’s package path and `rooms/<roomID>`, independent of the room’s name.
+
+The owner funds a room by calling `FundRoom(roomID)` with a native `ugnot` send. Deposits can be split across calls up to the planned allocation. Use `ReadRoomBalance(roomID)` to reconcile allocated, funded, spent, native, available, untracked, and shortfall amounts. Direct transfers appear as untracked funds and do not increase the spendable budget. Invoice payments are tracked in [#5](https://github.com/Ay-obami/grant-rooms/issues/5).
 
 ## Build backlog
 
