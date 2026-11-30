@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tool_root="$repo_root/.tools/gno/v1.8.0-rc.1"
+key="$tool_root/bin/gnokey"
+dev="$tool_root/bin/gnodev"
+treasury=gno.land/r/grant_rooms_smoke/treasury
+vendor=gno.land/r/grant_rooms_smoke/vendor
+
+if [[ ! -x "$key" || ! -x "$dev" || ! -d "$tool_root/source" ]]; then
+  printf '%s\n' 'Run bash scripts/bootstrap-gno.sh from the checkout first.' >&2
+  exit 1
+fi
+
+run_dir="$(mktemp -d)"
+node_pid=
+cleanup() {
+  local status=$?
+  if [[ -n "$node_pid" ]]; then
+    kill "$node_pid" 2>/dev/null || true
+    wait "$node_pid" 2>/dev/null || true
+  fi
+  if (( status != 0 )); then
+    if [[ -f "$run_dir/tx.log" ]]; then cat "$run_dir/tx.log" >&2; fi
+    if [[ -f "$run_dir/node.log" ]]; then
+      sed '/mnemonic=/d' "$run_dir/node.log" | tail -25 >&2
+    fi
+  fi
+  rm -rf -- "$run_dir"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+port="$(python3 - <<'PY'
+import socket
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    print(listener.getsockname()[1])
+PY
+)"
+rpc="http://127.0.0.1:$port"
+key_home="$run_dir/keys"
+mkdir -m 700 "$key_home"
+password="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+for signer in blue red payee; do
+  printf '%s\n%s\n' "$password" "$password" | "$key" add -home "$key_home" \
+    -insecure-password-stdin -nobackup "$signer" >"$run_dir/key.log" 2>&1
+done
+payee="$("$key" list -home "$key_home" | sed -n 's/.*payee (local) - addr: \([^ ]*\).*/\1/p')"
+test -n "$payee"
+
+"$dev" local -C "$repo_root/fixtures/local-smoke" -root "$tool_root/source" \
+  -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
+  -add-account payee=100000000ugnot -no-watch -no-web \
+  -node-rpc-listener "127.0.0.1:$port" vendor treasury >"$run_dir/node.log" 2>&1 &
+node_pid=$!
+
+render() {
+  "$key" query -remote "$rpc" vm/qrender -data "$1:$2" | sed -n 's/^data: //p'
+}
+bank_balance() {
+  "$key" query -remote "$rpc" "bank/balances/$1" | sed -n 's/^data: "\([0-9][0-9]*\)ugnot"$/\1/p'
+}
+tx() {
+  local action="$1"; shift
+  printf '%s\n' "$password" | "$key" maketx "$action" -home "$key_home" \
+    -insecure-password-stdin -remote "$rpc" -chainid dev -simulate skip \
+    -gas-wanted 16000000 -gas-fee 100000ugnot "$@" >"$run_dir/tx.log" 2>&1
+}
+call() {
+  tx call -pkgpath "$treasury" "$@"
+}
+expect_rejected() {
+  local reason="$1"; shift
+  if call "$@"; then
+    printf '%s\n' 'Expected a rejected transaction' >&2
+    exit 1
+  fi
+  grep -Fq "$reason" "$run_dir/tx.log"
+  grep -Fq 'TX HASH:' "$run_dir/tx.log"
+}
+
+for attempt in {1..60}; do
+  if [[ "$(render "$vendor" "" 2>/dev/null || true)" == unpaid ]]; then break; fi
+  sleep 0.25
+done
+test "$(render "$vendor" "")" = unpaid
+call -func Open -args blue blue
+call -func Open -args red red
+read -r blue _ <<<"$(render "$treasury" blue)"
+read -r red _ <<<"$(render "$treasury" red)"
+test -n "$blue" && test -n "$red" && test "$blue" != "$red"
+tx send -to "$blue" -send 5000000ugnot blue
+tx send -to "$red" -send 5000000ugnot red
+test "$(render "$treasury" blue)" = "$blue balance=5000000"
+test "$(render "$treasury" red)" = "$red balance=5000000"
+payee_before="$(bank_balance "$payee")"
+test -n "$payee_before"
+
+expect_rejected 'wrong room manager' -func Pay -args red -args "$payee" -args 1 blue
+expect_rejected 'invoice rejected by vendor' -func Pay -args blue -args "$payee" -args 9 blue
+test "$(render "$treasury" blue)" = "$blue balance=5000000"
+test "$(render "$treasury" red)" = "$red balance=5000000"
+test "$(bank_balance "$payee")" = "$payee_before"
+test "$(render "$vendor" "")" = unpaid
+printf '%s\n' 'PASS: wrong manager denied and vendor rejection rolled back the attempted payout'
+
+call -func Pay -args blue -args "$payee" -args 1 blue
+grep -E 'OK!|TX HASH:' "$run_dir/tx.log"
+test "$(render "$treasury" blue)" = "$blue balance=4000000"
+test "$(render "$treasury" red)" = "$red balance=5000000"
+test "$(bank_balance "$payee")" = "$((payee_before + 1000000))"
+test "$(render "$vendor" "")" = "paid by $blue"
+printf '%s\n' 'PASS: 1 GNOT moved from Blue to the vendor, Red stayed funded, and the vendor recorded Blue’s derived address'
