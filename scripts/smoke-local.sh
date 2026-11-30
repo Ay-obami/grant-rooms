@@ -59,7 +59,7 @@ test -n "$payee" && test -n "$blue_manager" && test -n "$red_manager"
 
 "$dev" local -C "$repo_root/fixtures/local-smoke" -root "$tool_root/source" \
   -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
-  -add-account payee=100000000ugnot -no-watch -no-web \
+  -add-account payee=100000000ugnot,1000000utest -no-watch -no-web \
   -node-rpc-listener "127.0.0.1:$port" vendor treasury "$repo_root/realms/grantrooms" >"$run_dir/node.log" 2>&1 &
 node_pid=$!
 
@@ -67,7 +67,8 @@ render() {
   "$key" query -remote "$rpc" vm/qrender -data "$1:$2" | sed -n 's/^data: //p'
 }
 bank_balance() {
-  "$key" query -remote "$rpc" "bank/balances/$1" | sed -n 's/^data: "\([0-9][0-9]*\)ugnot"$/\1/p'
+  "$key" query -remote "$rpc" "bank/balances/$1" |
+    sed -n 's/^data: "\(.*\)"$/\1/p' | tr ',' '\n' | sed -n 's/^\([0-9][0-9]*\)ugnot$/\1/p'
 }
 tx() {
   local action="$1"; shift
@@ -127,6 +128,31 @@ done
 test "$blue_grant" != "$red_grant" && test "$blue_grant" != "$other_grant" && test "$red_grant" != "$other_grant"
 test "$(evaluate 'ReadRoom(1).Treasury')" = "$blue_grant"
 printf '%s\n' 'PASS: program ownership, ordered IDs, separate managers and stable native room addresses'
+
+blue_address="$(sed -E 's/^\("([^"]+)".*/\1/' <<<"$blue_grant")"
+red_address="$(sed -E 's/^\("([^"]+)".*/\1/' <<<"$red_grant")"
+call "$grant_rooms" -func FundRoom -args 1 -send 2000000ugnot payee
+test "$(evaluate 'ReadRoomBalance(1).Available')" = '(2000000 int64)'
+test "$(evaluate 'ReadRoomBalance(2).Native')" = '(0 int64)'
+expect_rejected 'program owner required' "$grant_rooms" -func FundRoom -args 1 -send 1000000ugnot blue
+expect_rejected 'funding exceeds room allocation' "$grant_rooms" -func FundRoom -args 1 -send 3000001ugnot payee
+expect_rejected 'attach a positive ugnot amount only' "$grant_rooms" -func FundRoom -args 1 -send 1000000utest payee
+expect_rejected 'attach a positive ugnot amount only' "$grant_rooms" -func FundRoom -args 1 -send 1ugnot,1utest payee
+expect_rejected 'attach a positive ugnot amount only' "$grant_rooms" -func FundRoom -args 1 payee
+test "$(evaluate 'ReadRoomBalance(1).Native')" = '(2000000 int64)'
+test "$(evaluate 'ReadRoomBalance(1).Funded')" = '(2000000 int64)'
+test "$(bank_balance "$blue_address")" = 2000000
+call "$grant_rooms" -func FundRoom -args 1 -send 3000000ugnot payee
+call "$grant_rooms" -func FundRoom -args 2 -send 5000000ugnot payee
+tx send -to "$blue_address" -send 1000000ugnot red
+test "$(evaluate 'ReadRoomBalance(1).Allocated')" = '(5000000 int64)'
+test "$(evaluate 'ReadRoomBalance(1).Spent')" = '(0 int64)'
+test "$(evaluate 'ReadRoomBalance(1).Native')" = '(6000000 int64)'
+test "$(evaluate 'ReadRoomBalance(1).Untracked')" = '(1000000 int64)'
+test "$(evaluate 'ReadRoomBalance(1).Available')" = '(5000000 int64)'
+test "$(evaluate 'ReadRoomBalance(2).Untracked')" = '(0 int64)'
+test "$(bank_balance "$red_address")" = 5000000
+printf '%s\n' 'PASS: owner deposits stay isolated and direct transfers do not increase spendable funding'
 
 call "$treasury" -func Open -args blue blue
 call "$treasury" -func Open -args red red
