@@ -7,6 +7,7 @@ key="$tool_root/bin/gnokey"
 dev="$tool_root/bin/gnodev"
 treasury=gno.land/r/grant_rooms_smoke/treasury
 vendor=gno.land/r/grant_rooms_smoke/vendor
+grant_rooms=gno.land/r/ayobami/grantrooms
 
 if [[ ! -x "$key" || ! -x "$dev" || ! -d "$tool_root/source" ]]; then
   printf '%s\n' 'Run bash scripts/bootstrap-gno.sh from the checkout first.' >&2
@@ -48,13 +49,18 @@ for signer in blue red payee; do
   printf '%s\n%s\n' "$password" "$password" | "$key" add -home "$key_home" \
     -insecure-password-stdin -nobackup "$signer" >"$run_dir/key.log" 2>&1
 done
-payee="$("$key" list -home "$key_home" | sed -n 's/.*payee (local) - addr: \([^ ]*\).*/\1/p')"
-test -n "$payee"
+signer_address() {
+  "$key" list -home "$key_home" | sed -n "s/.*$1 (local) - addr: \([^ ]*\).*/\1/p"
+}
+payee="$(signer_address payee)"
+blue_manager="$(signer_address blue)"
+red_manager="$(signer_address red)"
+test -n "$payee" && test -n "$blue_manager" && test -n "$red_manager"
 
 "$dev" local -C "$repo_root/fixtures/local-smoke" -root "$tool_root/source" \
   -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
   -add-account payee=100000000ugnot -no-watch -no-web \
-  -node-rpc-listener "127.0.0.1:$port" vendor treasury >"$run_dir/node.log" 2>&1 &
+  -node-rpc-listener "127.0.0.1:$port" vendor treasury "$repo_root/realms/grantrooms" >"$run_dir/node.log" 2>&1 &
 node_pid=$!
 
 render() {
@@ -70,7 +76,11 @@ tx() {
     -gas-wanted 16000000 -gas-fee 100000ugnot "$@" >"$run_dir/tx.log" 2>&1
 }
 call() {
-  tx call -pkgpath "$treasury" "$@"
+  local pkgpath="$1"; shift
+  tx call -pkgpath "$pkgpath" "$@"
+}
+evaluate() {
+  "$key" query -remote "$rpc" vm/qeval -data "$grant_rooms.$1" | sed -n 's/^data: //p'
 }
 expect_rejected() {
   local reason="$1"; shift
@@ -87,8 +97,39 @@ for attempt in {1..60}; do
   sleep 0.25
 done
 test "$(render "$vendor" "")" = unpaid
-call -func Open -args blue blue
-call -func Open -args red red
+call "$grant_rooms" -func CreateProgram -args 'OAU Campus Grants' -args campus payee
+call "$grant_rooms" -func CreateProgram -args 'Independent Program' -args custom red
+expect_rejected 'program owner required' "$grant_rooms" -func AddRoom \
+  -args 1 -args 'Wrong Grant' -args Red -args "$red_manager" -args 5000000 red
+expect_rejected 'allocation must be positive' "$grant_rooms" -func AddRoom \
+  -args 1 -args Blue -args 'Blue Team' -args "$blue_manager" -args 0 payee
+expect_rejected 'invalid manager address' "$grant_rooms" -func AddRoom \
+  -args 1 -args Blue -args 'Blue Team' -args invalid -args 5000000 payee
+expect_rejected 'setup does not accept attached funds' "$grant_rooms" -func AddRoom \
+  -send 1000000ugnot -args 1 -args Blue -args 'Blue Team' -args "$blue_manager" -args 5000000 payee
+call "$grant_rooms" -func AddRoom -args 1 -args Blue -args 'Blue Team' -args "$blue_manager" -args 5000000 payee
+call "$grant_rooms" -func AddRoom -args 1 -args Red -args 'Red Team' -args "$red_manager" -args 5000000 payee
+call "$grant_rooms" -func AddRoom -args 2 -args Blue -args 'Another Blue Team' -args "$red_manager" -args 5000000 red
+test "$(evaluate 'ReadProgram(1).Owner')" = "(\"$payee\" .uverse.address)"
+test "$(evaluate 'ReadProgram(1).RoomCount')" = '(2 int64)'
+test "$(evaluate 'ProgramRoomID(1, 1)')" = '(1 int64)'
+test "$(evaluate 'ProgramRoomID(1, 2)')" = '(2 int64)'
+test "$(evaluate 'ProgramRoomID(2, 1)')" = '(3 int64)'
+test "$(evaluate 'ReadRoom(1).Manager')" = "(\"$blue_manager\" .uverse.address)"
+test "$(evaluate 'ReadRoom(2).Manager')" = "(\"$red_manager\" .uverse.address)"
+test "$(evaluate 'ReadRoom(1).Allocated')" = '(5000000 int64)'
+blue_grant="$(evaluate 'ReadRoom(1).Treasury')"
+red_grant="$(evaluate 'ReadRoom(2).Treasury')"
+other_grant="$(evaluate 'ReadRoom(3).Treasury')"
+for grant in "$blue_grant" "$red_grant" "$other_grant"; do
+  grep -Eq '^\("g1[[:alnum:]]{38}" \.uverse\.address\)$' <<<"$grant"
+done
+test "$blue_grant" != "$red_grant" && test "$blue_grant" != "$other_grant" && test "$red_grant" != "$other_grant"
+test "$(evaluate 'ReadRoom(1).Treasury')" = "$blue_grant"
+printf '%s\n' 'PASS: program ownership, ordered IDs, separate managers and stable native room addresses'
+
+call "$treasury" -func Open -args blue blue
+call "$treasury" -func Open -args red red
 read -r blue _ <<<"$(render "$treasury" blue)"
 read -r red _ <<<"$(render "$treasury" red)"
 test -n "$blue" && test -n "$red" && test "$blue" != "$red"
@@ -99,15 +140,15 @@ test "$(render "$treasury" red)" = "$red balance=5000000"
 payee_before="$(bank_balance "$payee")"
 test -n "$payee_before"
 
-expect_rejected 'wrong room manager' -func Pay -args red -args "$payee" -args 1 blue
-expect_rejected 'invoice rejected by vendor' -func Pay -args blue -args "$payee" -args 9 blue
+expect_rejected 'wrong room manager' "$treasury" -func Pay -args red -args "$payee" -args 1 blue
+expect_rejected 'invoice rejected by vendor' "$treasury" -func Pay -args blue -args "$payee" -args 9 blue
 test "$(render "$treasury" blue)" = "$blue balance=5000000"
 test "$(render "$treasury" red)" = "$red balance=5000000"
 test "$(bank_balance "$payee")" = "$payee_before"
 test "$(render "$vendor" "")" = unpaid
 printf '%s\n' 'PASS: wrong manager denied and vendor rejection rolled back the attempted payout'
 
-call -func Pay -args blue -args "$payee" -args 1 blue
+call "$treasury" -func Pay -args blue -args "$payee" -args 1 blue
 grep -E 'OK!|TX HASH:' "$run_dir/tx.log"
 test "$(render "$treasury" blue)" = "$blue balance=4000000"
 test "$(render "$treasury" red)" = "$red balance=5000000"

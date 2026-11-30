@@ -6,7 +6,7 @@ Grant Rooms is a solo Gnome Tavern project for Gno.land. The campus walkthrough 
 
 ## Build status
 
-This repository contains the implementation spec and a reproducible local feasibility demo. The full product and public Onyx deployment are tracked in the [Gnome Tavern MVP milestone](https://github.com/Ay-obami/grant-rooms/milestone/1). December 16 is the internal delivery target.
+This repository contains the implementation spec, the program and room realm, and a reproducible local feasibility demo. The full product and public Onyx deployment are tracked in the [Gnome Tavern MVP milestone](https://github.com/Ay-obami/grant-rooms/milestone/1). December 16 is the internal delivery target.
 
 ## Run the local smoke test
 
@@ -17,11 +17,17 @@ bash scripts/bootstrap-gno.sh
 bash scripts/smoke-local.sh
 ```
 
-The smoke test starts an isolated `dev` chain on a loopback port, creates disposable signers, and funds two derived room addresses. It verifies that a manager cannot spend from the other room, a rejected vendor invoice rolls back the attempted transfer, and a successful payment credits the vendor exactly 1 GNOT with the correct paying room recorded. The script stops the node and removes the temporary wallet directory when it exits.
+The smoke test starts an isolated `dev` chain on a loopback port and creates disposable signers. It verifies program ownership, ordered room IDs, manager assignments, and stable treasury addresses. It also runs the separate settlement fixture to verify wrong-manager rejection, payout rollback, and an exact 1 GNOT vendor credit. The script stops the node and removes the temporary wallet directory when it exits.
 
 The realms in `fixtures/local-smoke/` are feasibility fixtures. The reference invoice uses a fixed amount and fixture ID. The product’s vendor-issued immutable invoices are tracked in [#4](https://github.com/Ay-obami/grant-rooms/issues/4) and [#5](https://github.com/Ay-obami/grant-rooms/issues/5).
 
 The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno.land:443`. Public deployment and package activation are tracked in [#8](https://github.com/Ay-obami/grant-rooms/issues/8).
+
+## Program and room realm
+
+The realm at `gno.land/r/ayobami/grantrooms` exposes `CreateProgram(name, template)` and `AddRoom(programID, name, team, manager, allocated)`. The program owner creates its rooms. Each room starts with one fixed manager and a planned allocation in integer `ugnot`. Setup calls require a direct user signature and reject attached funds.
+
+Use `ReadProgram`, `ReadRoom`, or the one-based `ProgramRoomID` to inspect the committed records. Room IDs are unique across programs. Each treasury is derived from the deployed realm’s package path and `rooms/<roomID>`, independent of the room’s name. Real funding and invoice payments are tracked in [#3](https://github.com/Ay-obami/grant-rooms/issues/3) and [#5](https://github.com/Ay-obami/grant-rooms/issues/5).
 
 ## Build backlog
 
