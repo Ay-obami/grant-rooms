@@ -86,21 +86,29 @@ function wire(data) {
   return fields
 }
 
-export function matchedReceipt(result, action) {
-  const messages = wire(bytes(result.tx)).get(1) || []
+export function messageCall(transaction) {
+  const messages = wire(bytes(transaction)).get(1) || []
   if (messages.length !== 1) throw new Error('Expected a transaction containing just this workspace action.')
   const envelope = wire(messages[0])
+  if (text.decode(envelope.get(1)?.[0]) !== '/vm.m_call') throw new Error('Expected a realm call.')
   const call = wire(envelope.get(2)?.[0] || [])
   const read = field => text.decode(call.get(field)?.[0] || new Uint8Array())
-  const args = (call.get(6) || []).map(value => text.decode(value))
-  if (text.decode(envelope.get(1)?.[0]) !== '/vm.m_call' ||
-      read(1) !== action.owner || read(2) !== action.send || read(4) !== realm ||
-      read(5) !== action.func || JSON.stringify(args) !== JSON.stringify(action.args)) {
+  return {
+    owner: read(1), send: read(2), pkg: read(4), func: read(5),
+    args: (call.get(6) || []).map(value => text.decode(value)),
+  }
+}
+
+export function matchedReceipt(result, action) {
+  const call = messageCall(result.tx)
+  if (call.owner !== action.owner || call.send !== action.send || call.pkg !== (action.pkg || realm) ||
+      call.func !== action.func || JSON.stringify(call.args) !== JSON.stringify(action.args)) {
     throw new Error('This transaction does not match the reviewed payer, realm, function, or arguments.')
   }
   const receipt = result.tx_result?.ResponseBase
   if (!receipt || !/^[1-9]\d*$/.test(result.height)) throw new Error('Onyx has not confirmed this action yet.')
   if (receipt.Error !== null) return { failed: true }
+  if (action.func === 'PayInvoice') return { failed: false }
   const output = text.decode(bytes(receipt.Data || ''))
   const match = /^\((\d+) int64\)/.exec(output)
   if (!match) throw new Error('The confirmed transaction did not return the expected record or balance.')
@@ -113,7 +121,7 @@ export function txURL(hash) {
   return rpc + '/tx?' + new URLSearchParams({ hash: JSON.stringify(hash) })
 }
 
-async function query(url) {
+export async function query(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(12000), cache: 'no-store' })
   if (!response.ok) throw new Error('Onyx RPC is unavailable. Your draft is saved.')
   const body = await response.json()
@@ -127,24 +135,50 @@ export async function verifyAction(hash, action) {
   return matchedReceipt(result, action)
 }
 
-export async function roomBalance(id) {
-  if (!/^[1-9]\d{0,18}$/.test(id)) throw new Error('Invalid room ID.')
-  const expression = realm + '.ReadRoomBalance(' + id + ')'
+export function recordId(input) {
+  const id = String(input).trim()
+  if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > maxInt) throw new Error('Enter a positive Onyx record ID.')
+  return id
+}
+
+export async function readStruct(pkg, method, id, type, fields) {
+  const expression = pkg + '.' + method + '(' + recordId(id) + ')'
   const source = rpc + '/abci_query?' + new URLSearchParams({
     path: '"vm/qeval_json"', data: JSON.stringify(btoa(expression)),
   })
   const response = (await query(source)).response.ResponseBase
-  if (response.Error !== null) throw new Error('Onyx could not read the room balance.')
+  if (response.Error !== null) throw new Error('Onyx could not read this record. Check its ID and try again.')
   const value = JSON.parse(text.decode(bytes(response.Data))).results?.[0]
-  if (value?.T.ID !== realm + '.RoomBalance' || value.V.Fields.length !== 7) {
-    throw new Error('Onyx returned an unexpected room balance.')
+  if (value?.T.ID !== pkg + '.' + type || value.V.Fields.length !== fields.length) {
+    throw new Error('Onyx returned an unexpected ' + type + ' record.')
   }
-  const [allocated, funded, , , available] = value.V.Fields.map(field => {
-    if (!field.N) return '0'
-    const value = bytes(field.N)
-    return new DataView(value.buffer).getBigInt64(0, true).toString()
+  return Object.fromEntries(fields.map(([name, kind], index) => {
+    const field = value.V.Fields[index]
+    if (kind === 'text') return [name, field.V?.value || '']
+    if (!field.N) return [name, '0']
+    return [name, new DataView(bytes(field.N).buffer).getBigInt64(0, true).toString()]
+  }))
+}
+
+export function roomBalance(id) {
+  const fields = ['allocated', 'funded', 'spent', 'native', 'available', 'untracked', 'shortfall']
+  return readStruct(realm, 'ReadRoomBalance', id, 'RoomBalance', fields.map(name => [name, 'number']))
+}
+
+export async function walletAccount() {
+  if (!window.adena) throw new Error('Adena is unavailable in this browser. You can use gnokey from the action review.')
+  const response = await window.adena.GetAccount()
+  if (response?.code !== 0) throw new Error(response?.message || 'Connect your Adena wallet first.')
+  if (response.data?.chainId !== chainId) throw new Error('Switch Adena to Onyx (onyx-1) before signing.')
+  return address(response.data.address)
+}
+
+export function signOnyx(action) {
+  return window.adena.DoContract({
+    messages: [{ type: '/vm.m_call', value: { caller: action.owner, send: action.send,
+      max_deposit: '1000000ugnot', pkg_path: action.pkg || realm, func: action.func, args: action.args } }],
+    networkInfo: { chainId, rpcUrl: rpc },
   })
-  return { allocated, funded, available }
 }
 
 export function cliCommand(action) {
@@ -152,6 +186,6 @@ export function cliCommand(action) {
   const args = action.args.map(value => ' -args ' + quote(value)).join('')
   const send = action.send ? ' -send ' + quote(action.send) : ''
   return 'gnokey maketx call -chainid ' + chainId + ' -remote ' + rpc +
-    ' -pkgpath ' + realm + ' -func ' + action.func + args + send +
+    ' -pkgpath ' + (action.pkg || realm) + ' -func ' + action.func + args + send +
     ' -gas-wanted 16000000 -gas-fee 100000ugnot -max-deposit 1000000ugnot -simulate test ' + quote(action.owner)
 }

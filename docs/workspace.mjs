@@ -1,4 +1,4 @@
-import { address, chainId, cliCommand, gnot, label, micro, realm, roomBalance, rpc, txHash, txURL, verifyAction, web } from './onyx-workspace.mjs'
+import { address, chainId, cliCommand, gnot, label, micro, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, web } from './onyx-workspace.mjs'
 
 const storageKey = 'grant-rooms/onyx-1/funder-v1'
 const $ = id => document.getElementById(id)
@@ -157,14 +157,6 @@ function review(func, index) {
   } catch (error) { fail(error) }
 }
 
-async function walletAccount() {
-  if (!window.adena) throw new Error('Adena is unavailable in this browser. You can use gnokey from the action review.')
-  const response = await window.adena.GetAccount()
-  if (response?.code !== 0) throw new Error(response?.message || 'Connect your Adena wallet first.')
-  if (response.data?.chainId !== chainId) throw new Error('Switch Adena to Onyx (onyx-1) before signing.')
-  return address(response.data.address)
-}
-
 function stage(action) {
   const current = load()
   if (JSON.stringify(current) !== JSON.stringify(draft)) {
@@ -263,11 +255,7 @@ $('sign-wallet').onclick = () => {
     const action = reviewed
     if (await walletAccount() !== action.owner) throw new Error('Switch Adena to the reviewed funder account.')
     stage(action)
-    const response = await window.adena.DoContract({
-      messages: [{ type: '/vm.m_call', value: { caller: action.owner, send: action.send,
-        max_deposit: '1000000ugnot', pkg_path: realm, func: action.func, args: action.args } }],
-      networkInfo: { chainId, rpcUrl: rpc },
-    })
+    const response = await signOnyx(action)
     if (response?.data?.hash) {
       const hash = txHash(response.data.hash)
       change(() => { Object.assign(draft.pending, { hash, walletHash: true }) })
