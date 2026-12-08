@@ -196,6 +196,48 @@ call "$grant_vendor" -func IssueInvoice -args "$red_address" -args 2000000 -args
 test "$(invoice_value 'ReadPayableInvoice(2).Room')" = "(\"$red_address\" .uverse.address)"
 printf '%s\n' 'PASS: invoices fix payment terms, require the issuer to void, and exclude missing or voided invoices from payment'
 
+call "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 5250000 -args AV-106 payee
+call "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 1250000 -args AV-107 payee
+expect_rejected 'assigned room manager required' "$grant_rooms" -func PayInvoice -args 1 -args 4 payee
+payee_before="$(bank_balance "$payee")"
+test -n "$payee_before"
+expect_rejected 'assigned room manager required' "$grant_rooms" -func PayInvoice -args 1 -args 4 red
+expect_rejected 'invoice belongs to a different room' "$grant_rooms" -func PayInvoice -args 1 -args 2 blue
+expect_rejected 'insufficient available room funds' "$grant_rooms" -func PayInvoice -args 1 -args 3 blue
+expect_rejected 'invoice is not open' "$grant_rooms" -func PayInvoice -args 1 -args 1 blue
+expect_rejected 'invoice payment does not accept attached funds' "$grant_rooms" -func PayInvoice \
+  -send 1000000ugnot -args 1 -args 4 blue
+expect_rejected 'authorized room sub-realm required' "$grant_vendor" -func BeginSettlement -args 4 blue
+expect_rejected 'authorized room sub-realm required' "$grant_vendor" -func FinalizeSettlement -args 4 blue
+expect_invoice_query_rejected 'settlement not found' 'ReadSettlement(4).Amount'
+test "$(invoice_value 'ReadInvoice(4).State')" = '("open" string)'
+test "$(bank_balance "$blue_address")" = 6000000
+test "$(bank_balance "$red_address")" = 5000000
+test "$(bank_balance "$payee")" = "$payee_before"
+test "$(evaluate 'ReadRoomBalance(1).Spent')" = '(0 int64)'
+
+call "$grant_rooms" -func PayInvoice -args 1 -args 4 blue
+grep -F 'TX HASH:' "$run_dir/tx.log"
+grep -Fq '"type":"InvoiceSettled"' "$run_dir/tx.log"
+settlement_height="$(awk '/^HEIGHT:/ {print $2}' "$run_dir/tx.log")"
+test "$(invoice_value 'ReadInvoice(4).State')" = '("paid" string)'
+test "$(invoice_value 'ReadSettlement(4).InvoiceID')" = '(4 int64)'
+test "$(invoice_value 'ReadSettlement(4).Room')" = "(\"$blue_address\" .uverse.address)"
+test "$(invoice_value 'ReadSettlement(4).Recipient')" = "(\"$payee\" .uverse.address)"
+test "$(invoice_value 'ReadSettlement(4).Amount')" = '(1250000 int64)'
+test "$(invoice_value 'ReadSettlement(4).Denom')" = '("ugnot" string)'
+test "$(invoice_value 'ReadSettlement(4).Height')" = "($settlement_height int64)"
+test "$(evaluate 'ReadRoomBalance(1).Available')" = '(3750000 int64)'
+test "$(evaluate 'ReadRoomBalance(1).Untracked')" = '(1000000 int64)'
+expect_rejected 'invoice is not open' "$grant_rooms" -func PayInvoice -args 1 -args 4 blue
+expect_invoice_query_rejected 'invoice is not open' 'ReadPayableInvoice(4).Amount'
+test "$(evaluate 'ReadRoomBalance(1).Spent')" = '(1250000 int64)'
+test "$(evaluate 'ReadRoomBalance(2).Spent')" = '(0 int64)'
+test "$(bank_balance "$blue_address")" = 4750000
+test "$(bank_balance "$red_address")" = 5000000
+test "$(bank_balance "$payee")" = "$((payee_before + 1250000))"
+printf '%s\n' 'PASS: canonical invoice settled once for 1.25 GNOT, with an exact vendor credit and room debit'
+
 call "$treasury" -func Open -args blue blue
 call "$treasury" -func Open -args red red
 read -r blue _ <<<"$(render "$treasury" blue)"

@@ -17,9 +17,9 @@ bash scripts/bootstrap-gno.sh
 bash scripts/smoke-local.sh
 ```
 
-The smoke test starts an isolated `dev` chain on a loopback port and creates disposable signers. It verifies program ownership, ordered room IDs, manager assignments, and stable treasury addresses. It also runs the separate settlement fixture to verify wrong-manager rejection, payout rollback, and an exact 1 GNOT vendor credit. The script stops the node and removes the temporary wallet directory when it exits.
+The smoke test starts an isolated `dev` chain on a loopback port and creates disposable signers. It verifies program ownership, ordered room IDs, manager assignments, and stable treasury addresses. It checks the product settlement, receipt, and replay protection. It also runs the separate settlement fixture to verify wrong-manager rejection, payout rollback, and an exact 1 GNOT vendor credit. The script stops the node and removes the temporary wallet directory when it exits.
 
-The realms in `fixtures/local-smoke/` are feasibility fixtures. The reference invoice uses a fixed amount and fixture ID. The product’s vendor-issued immutable invoices are tracked in [#4](https://github.com/Ay-obami/grant-rooms/issues/4) and [#5](https://github.com/Ay-obami/grant-rooms/issues/5).
+The realms in `fixtures/local-smoke/` are feasibility fixtures. The reference invoice uses a fixed amount and fixture ID.
 
 The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno.land:443`. Public deployment and package activation are tracked in [#8](https://github.com/Ay-obami/grant-rooms/issues/8).
 
@@ -29,13 +29,15 @@ The realm at `gno.land/r/ayobami/grantrooms` exposes `CreateProgram(name, templa
 
 Use `ReadProgram`, `ReadRoom`, or the one-based `ProgramRoomID` to inspect the committed records. Room IDs are unique across programs. Each treasury is derived from the deployed realm’s package path and `rooms/<roomID>`, independent of the room’s name.
 
-The owner funds a room by calling `FundRoom(roomID)` with a native `ugnot` send. Deposits can be split across calls up to the planned allocation. Use `ReadRoomBalance(roomID)` to reconcile allocated, funded, spent, native, available, untracked, and shortfall amounts. Direct transfers appear as untracked funds and do not increase the spendable budget. Invoice payments are tracked in [#5](https://github.com/Ay-obami/grant-rooms/issues/5).
+The owner funds a room by calling `FundRoom(roomID)` with a native `ugnot` send. Deposits can be split across calls up to the planned allocation. Use `ReadRoomBalance(roomID)` to reconcile allocated, funded, spent, native, available, untracked, and shortfall amounts. Direct transfers appear as untracked funds and do not increase the spendable budget.
+
+The assigned manager signs `PayInvoice(roomID, invoiceID)`. The host takes the recipient and amount from the vendor’s invoice and spends from that room’s native sub-realm address. A confirmed payment updates the room’s spent balance and the invoice in one transaction.
 
 ## Vendor invoice realm
 
 The realm at `gno.land/r/ayobami/grantvendor` exposes `IssueInvoice(roomAddress, amount, reference)` and `VoidInvoice(invoiceID)`. The signer is both issuer and payout recipient. The invoice binds the selected room, positive integer `ugnot` amount, and short public reference. Only the issuer can void an open invoice. Issuing and voiding reject attached funds.
 
-Use `ReadInvoice` to inspect committed terms and status. Use `ReadPayableInvoice` for payment eligibility. A missing or voided invoice won’t return payable terms. The smoke test verifies both reader paths with signed vendor and non-vendor calls.
+Use `ReadInvoice` to inspect committed terms and status. Use `ReadPayableInvoice` for payment eligibility. Only open invoices return payable terms. The vendor verifies the immediate room identity against the invoice and the approved host path, then checks both native balance changes. Use `ReadSettlement(invoiceID)` for the confirmed receipt. The `InvoiceSettled` event links the room, recipient, exact amount, denomination, and block height to the transaction.
 
 ## Build backlog
 
