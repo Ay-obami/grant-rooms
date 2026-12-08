@@ -21,7 +21,7 @@ The smoke test starts an isolated `dev` chain on a loopback port and creates dis
 
 The runner loads a rollback fixture into a temporary copy of the Grant Rooms realm. It stages a short transfer and a spend entry, then lets the real vendor reject the balance mismatch. The test checks both native balances, grant accounting, and invoice state before retrying. Production deployments use the source under `realms/`. The script stops the node and removes the temporary realm and disposable wallets when it exits.
 
-The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno.land:443`. Public deployment and package activation are tracked in [#8](https://github.com/Ay-obami/grant-rooms/issues/8).
+The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno.land:443`. The [Onyx deployment guide](docs/onyx-deployment.md) records the live package paths, public links, and signed deployment evidence.
 
 ## Shareable gnoweb views
 

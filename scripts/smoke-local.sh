@@ -2,13 +2,15 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-tool_root="$repo_root/.tools/gno/v1.8.0-rc.1"
+tool_version="${GRANT_ROOMS_GNO_VERSION:-v1.8.0-rc.1}"
+tool_root="$repo_root/.tools/gno/$tool_version"
 key="$tool_root/bin/gnokey"
 dev="$tool_root/bin/gnodev"
 treasury=gno.land/r/grant_rooms_smoke/treasury
 vendor=gno.land/r/grant_rooms_smoke/vendor
-grant_rooms=gno.land/r/ayobami/grantrooms
-grant_vendor=gno.land/r/ayobami/grantvendor
+namespace="${GRANT_ROOMS_TEST_NAMESPACE:-ayobami}"
+grant_rooms="gno.land/r/$namespace/grantrooms"
+grant_vendor="gno.land/r/$namespace/grantvendor"
 
 if [[ ! -x "$key" || ! -x "$dev" || ! -d "$tool_root/source" ]]; then
   printf '%s\n' 'Run bash scripts/bootstrap-gno.sh from the checkout first.' >&2
@@ -65,13 +67,22 @@ blue_manager="$(signer_address blue)"
 red_manager="$(signer_address red)"
 test -n "$payee" && test -n "$blue_manager" && test -n "$red_manager"
 
-cp -R "$repo_root/realms/grantrooms" "$run_dir/grantrooms"
-cp "$repo_root/fixtures/local-smoke/settlement/rollback.gno" "$run_dir/grantrooms/"
-"$dev" local -C "$repo_root/fixtures/local-smoke" -root "$tool_root/source" \
+fixture_dir="$run_dir/fixtures"
+cp -R "$repo_root/fixtures/local-smoke" "$fixture_dir"
+staged_realms="$run_dir/realms"
+if [[ "$namespace" == ayobami ]]; then
+  cp -R "$repo_root/realms" "$staged_realms"
+else
+  bash "$repo_root/scripts/prepare-onyx.sh" "$namespace" "$staged_realms"
+  sed -i "s@/r/ayobami/grantvendor@/r/$namespace/grantvendor@g" \
+    "$fixture_dir/treasury/foreign_settlement.gno" "$fixture_dir/settlement/rollback.gno"
+fi
+cp "$fixture_dir/settlement/rollback.gno" "$staged_realms/grantrooms/"
+"$dev" local -C "$fixture_dir" -root "$tool_root/source" \
   -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
   -add-account payee=100000000ugnot,1000000utest -no-watch -web-listener "127.0.0.1:$web_port" \
   -node-rpc-listener "127.0.0.1:$port" vendor treasury \
-  "$run_dir/grantrooms" "$repo_root/realms/grantvendor" >"$run_dir/node.log" 2>&1 &
+  "$staged_realms/grantrooms" "$staged_realms/grantvendor" >"$run_dir/node.log" 2>&1 &
 node_pid=$!
 
 render() {
