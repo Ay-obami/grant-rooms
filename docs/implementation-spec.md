@@ -67,7 +67,7 @@ For accounting, **Allocated** is the planned cap, **Funded** comes from confirme
 
 ## 4. Contract interfaces
 
-These are semantic interfaces. Confirm exact types, argument encodings, and syntax against the pinned Onyx-compatible runtime before freezing the API. Use a pinned dependency from Grant Rooms to the vendor realm. The vendor realm takes a trusted Grant Rooms package path through deployment configuration and has no import back to it. This avoids a circular dependency. The first deployment supports one approved vendor interface implementation. An outside integration gets a compatible, explicitly configured deployment if a different import is required.
+These are semantic interfaces. Confirm exact types, argument encodings, and syntax against the pinned Onyx-compatible runtime before freezing the API. Grant Rooms imports one approved vendor realm. The vendor pins the trusted Grant Rooms package path in its settlement code and has no import back to it. This avoids a circular dependency. A deployment under different paths must update the host import and the vendor’s trusted host path together.
 
 | Realm | Entry point | Contract |
 |---|---|---|
@@ -79,6 +79,7 @@ These are semantic interfaces. Confirm exact types, argument encodings, and synt
 | Vendor | `ReadInvoice(invoiceID)` | Return immutable terms and committed status as scalars or a copied value. |
 | Vendor | `BeginSettlement(invoiceID)` | Require the exact expected paying sub-realm. Check invoice is open, record balances before transfer, and mark the in-progress settlement. |
 | Vendor | `FinalizeSettlement(invoiceID)` | Require the same sub-realm and checkpoint. Validate deltas, finalize once, and emit a settlement event. |
+| Vendor | `ReadSettlement(invoiceID)` | Return the committed receipt for a paid invoice. |
 | Both | `Render(path)` | Serve public state through gnoweb. Show only committed and verified status. Bound collection reads and escape output. |
 
 ### Funding and payment paths
