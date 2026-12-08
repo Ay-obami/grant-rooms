@@ -17,9 +17,9 @@ bash scripts/bootstrap-gno.sh
 bash scripts/smoke-local.sh
 ```
 
-The smoke test starts an isolated `dev` chain on a loopback port and creates disposable signers. It verifies program ownership, ordered room IDs, manager assignments, and stable treasury addresses. It checks the product settlement, receipt, and replay protection. It also runs the separate settlement fixture to verify wrong-manager rejection, payout rollback, and an exact 1 GNOT vendor credit. The script stops the node and removes the temporary wallet directory when it exits.
+The smoke test starts an isolated `dev` chain on a loopback port and creates disposable signers. It verifies room funding and isolation, manager and vendor authorization, exact settlement, receipts, and replay protection. Two independent clients submit payment for the same invoice, and the test checks that exactly one payment and receipt are recorded.
 
-The realms in `fixtures/local-smoke/` are feasibility fixtures. The reference invoice uses a fixed amount and fixture ID.
+The runner loads a rollback fixture into a temporary copy of the Grant Rooms realm. It stages a short transfer and a spend entry, then lets the real vendor reject the balance mismatch. The test checks both native balances, grant accounting, and invoice state before retrying. Production deployments use the source under `realms/`. The script stops the node and removes the temporary realm and disposable wallets when it exits.
 
 The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno.land:443`. Public deployment and package activation are tracked in [#8](https://github.com/Ay-obami/grant-rooms/issues/8).
 
