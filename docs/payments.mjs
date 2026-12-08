@@ -1,0 +1,320 @@
+import { address, chainId, cliCommand, gnot, label, micro, realm, recordId, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, web } from './onyx-workspace.mjs'
+import { readInvoice, readRoom, readSettlement, settlementTransaction, vendor, vendorWeb } from './onyx-payments.mjs'
+
+const $ = id => document.getElementById(id)
+const key = 'grant-rooms/onyx-1/payments-v1'
+const query = new URLSearchParams(location.search)
+const roles = ['vendor', 'manager', 'funder']
+const vendorForm = $('vendor-form')
+const lookup = $('lookup-form')
+const blank = { role: 'funder', invoice: '', room: '', vendor: {}, action: null, last: null, used: [] }
+let draft = { ...blank }
+let current
+let reviewed
+let busy = false
+let ready = true
+
+function saved() {
+  return JSON.parse(localStorage.getItem(key) || 'null')
+}
+
+function change(update) {
+  const next = structuredClone(draft)
+  update(next)
+  localStorage.setItem(key, JSON.stringify(next))
+  draft = next
+}
+
+function notice(message, action = false) {
+  $(action ? 'action-notice' : 'payment-notice').textContent = message
+}
+
+function url(id, room) {
+  const params = new URLSearchParams({ invoice: id })
+  if (room) params.set('room', room)
+  return './payments.html?' + params
+}
+
+function terms(node, rows) {
+  node.replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement('div')
+    const term = document.createElement('dt')
+    const detail = document.createElement('dd')
+    term.textContent = label
+    detail.textContent = value
+    row.append(term, detail)
+    return row
+  }))
+}
+
+function link(node, href) {
+  node.hidden = !href
+  if (href) node.href = href
+  else node.removeAttribute('href')
+}
+
+function renderInvoice() {
+  $('invoice-card').hidden = !current
+  $('receipt-card').hidden = !current?.receipt
+  if (!current) return
+  const { invoice, room, balance, receipt, hash } = current
+  $('invoice-heading').textContent = 'Invoice #' + invoice.id + ' · ' + invoice.reference
+  $('invoice-state').textContent = {open: 'Open', paid: 'Paid on Onyx', voided: 'Voided'}[invoice.state] || invoice.state
+  const fields = [
+    ['Authorized room treasury', invoice.room], ['Vendor recipient', invoice.recipient],
+    ['Amount', gnot(invoice.amount) + ' test GNOT'], ['Denomination', invoice.denom],
+  ]
+  if (draft.role === 'manager' && room) {
+    fields.push(['Selected room', room.name + ' · #' + room.id], ['Assigned manager', room.manager],
+      ['Room available', gnot(balance.available) + ' test GNOT'])
+  }
+  terms($('invoice-terms'), fields)
+  link($('native-invoice'), vendorWeb + ':invoice/' + invoice.id)
+  link($('share-invoice'), url(invoice.id, room?.id || draft.room))
+  const manager = draft.role === 'manager'
+  const matches = room?.treasury === invoice.room
+  const sufficient = balance && BigInt(balance.available) >= BigInt(invoice.amount)
+  $('review-payment').hidden = !manager || invoice.state !== 'open'
+  $('review-payment').disabled = busy || !ready || Boolean(draft.action) || !matches || !sufficient
+  $('manager-note').textContent = !manager || invoice.state !== 'open' ? '' :
+    !room ? 'Enter a room ID and load the invoice to review payment.' :
+    !matches ? 'This invoice is assigned to a different room.' :
+    !sufficient ? 'This room has insufficient available funding.' : 'The assigned manager can pay the exact invoice amount.'
+  if (receipt) {
+    terms($('receipt-terms'), [
+      ['Verified paying room', receipt.room], ['Recipient', receipt.recipient],
+      ['Settled amount', gnot(receipt.amount) + ' test GNOT'], ['Confirmed block', receipt.height],
+    ])
+    link($('native-receipt'), vendorWeb + ':receipt/' + receipt.id)
+    link($('settlement-tx'), hash && txURL(hash))
+    $('receipt-note').textContent = current.receiptError || ''
+  }
+}
+
+function render() {
+  for (const button of document.querySelectorAll('[data-role]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.role === draft.role))
+    button.disabled = busy || !ready
+  }
+  $('vendor-view').hidden = draft.role !== 'vendor'
+  $('room-id-label').hidden = draft.role !== 'manager'
+  $('funder-view').hidden = draft.role !== 'funder'
+  $('connect-payment').hidden = draft.role === 'funder'
+  $('connect-payment').disabled = busy || !ready || Boolean(draft.action)
+  for (const input of vendorForm.elements) {
+    if (input.name) input.value = draft.vendor[input.name] || ''
+    input.disabled = busy || !ready || Boolean(draft.action)
+  }
+  for (const name of ['invoice', 'room']) lookup.elements[name].value = draft[name]
+  for (const input of lookup.elements) input.disabled = busy || !ready
+  const last = draft.last
+  const record = draft.action || (!last?.invoice || !current || last.invoice === current.invoice.id ? last : null)
+  $('payment-action').hidden = !record
+  $('action-controls').hidden = !draft.action
+  if (record) {
+    $('action-state').textContent = draft.action ? 'Pending verification' : record.status
+    $('action-summary').textContent = record.title
+    link($('action-tx'), record.hash && txURL(record.hash))
+  }
+  if (draft.action) {
+    $('payment-command').textContent = cliCommand(draft.action)
+    $('payment-hash').value = draft.action.hash || ''
+    $('payment-hash').disabled = busy || Boolean(draft.action.walletHash)
+    $('verify-payment').disabled = busy
+    $('clear-payment').disabled = busy || Boolean(draft.action.hash)
+  }
+  renderInvoice()
+}
+
+async function run(work) {
+  if (busy || !ready) return
+  busy = true
+  render()
+  try { await work() } catch (error) { notice(error.message || 'Could not complete the action.', Boolean(draft.action)) }
+  finally { busy = false; render() }
+}
+
+async function inspect() {
+  current = null
+  const invoice = await readInvoice(draft.invoice)
+  current = { invoice }
+  if (invoice.state === 'paid') {
+    try {
+      const receipt = await readSettlement(invoice.id)
+      if (receipt.id !== invoice.id || receipt.room !== invoice.room || receipt.recipient !== invoice.recipient ||
+          receipt.amount !== invoice.amount || receipt.denom !== invoice.denom) {
+        throw new Error('The receipt does not match the invoice terms.')
+      }
+      current.receipt = receipt
+      renderInvoice()
+      current.hash = await settlementTransaction(receipt)
+    } catch (error) {
+      if (current.receipt) current.receiptError = error.message
+      else notice(error.message)
+    }
+  }
+  if (draft.role === 'manager' && draft.room) {
+    const [room, balance] = await Promise.all([readRoom(draft.room), roomBalance(draft.room)])
+    Object.assign(current, { room, balance })
+  }
+}
+
+function openReview(action, details) {
+  reviewed = action
+  $('payment-review-label').textContent = action.title
+  terms($('payment-review-terms'), [...details, ['Signer', action.owner], ['Network', chainId]])
+  $('payment-review').showModal()
+}
+
+function issueReview(event) {
+  event.preventDefault()
+  try {
+    if (busy || draft.action) return
+    const { issuer, treasury, amount, reference } = draft.vendor
+    const owner = address((issuer || '').trim())
+    const room = address((treasury || '').trim())
+    const price = micro(amount || '')
+    const ref = label(reference || '', 'Invoice reference')
+    openReview({ func: 'IssueInvoice', pkg: vendor, title: 'Issue invoice · ' + ref,
+      args: [room, price, ref], owner, send: '' }, [
+      ['Reference', ref], ['Vendor recipient', owner], ['Authorized room', room], ['Amount', gnot(price) + ' test GNOT'],
+    ])
+  } catch (error) { notice(error.message) }
+}
+
+async function paymentReview() {
+  await run(async () => {
+    if (draft.action) return
+    await inspect()
+    const { invoice, room, balance } = current
+    if (invoice.state !== 'open' || room?.treasury !== invoice.room || BigInt(balance.available) < BigInt(invoice.amount)) {
+      throw new Error('The invoice is not payable from this room at its current balance.')
+    }
+    openReview({ func: 'PayInvoice', pkg: realm, title: 'Pay invoice #' + invoice.id + ' · ' + invoice.reference,
+      args: [room.id, invoice.id], owner: room.manager, send: '' }, [
+      ['Paying room', room.name + ' · #' + room.id], ['Room treasury', room.treasury],
+      ['Vendor recipient', invoice.recipient], ['Amount', gnot(invoice.amount) + ' test GNOT from the treasury'],
+    ])
+  })
+}
+
+function stage(action) {
+  const stored = saved()
+  if (stored?.action || draft.action) throw new Error('A saved action is pending. Verify it before sending another.')
+  change(next => { next.action = { ...action, hash: '' }; next.last = null })
+  $('payment-review').close()
+  notice('')
+  notice('', true)
+  render()
+  $('payment-action').scrollIntoView({ block: 'nearest' })
+}
+
+async function verify(hash) {
+  const action = draft.action
+  if (draft.used.includes(hash)) throw new Error('This transaction was already recorded in this workspace.')
+  const result = await verifyAction(hash, action)
+  change(next => {
+    const invoice = action.func === 'IssueInvoice' ? result.id : action.args[1]
+    next.last = { title: action.title, hash, invoice, status: result.failed ? 'Rejected on Onyx' : 'Confirmed on Onyx' }
+    next.action = null
+    next.used.push(hash)
+    if (!result.failed && action.func === 'IssueInvoice') next.invoice = result.id
+  })
+  notice(result.failed ? 'Onyx included and rejected this action. It did not change the invoice terms or create a receipt.' : '', true)
+  if (draft.invoice) await inspect()
+}
+
+vendorForm.addEventListener('submit', issueReview)
+vendorForm.addEventListener('input', event => change(next => { next.vendor[event.target.name] = event.target.value }))
+lookup.addEventListener('input', event => { change(next => { next[event.target.name] = event.target.value }); current = null; renderInvoice() })
+lookup.addEventListener('submit', event => { event.preventDefault(); notice(''); run(inspect) })
+for (const button of document.querySelectorAll('[data-role]')) {
+  button.onclick = () => {
+    change(next => { next.role = button.dataset.role })
+    current = null
+    render()
+    if (draft.invoice) run(inspect)
+  }
+}
+$('program-lookup').onsubmit = event => {
+  event.preventDefault()
+  try {
+    const id = recordId(event.currentTarget.elements.program.value)
+    link($('tracked-program'), web + ':program/' + id)
+  } catch (error) { notice(error.message) }
+}
+$('connect-payment').onclick = () => run(async () => {
+  if (!window.adena) throw new Error('Adena is unavailable. You can use gnokey from the action review.')
+  const response = await window.adena.AddEstablish('Grant Rooms')
+  if (response?.code !== 0) throw new Error(response?.message || 'Adena connection was not approved.')
+  const signer = await walletAccount()
+  if (draft.role === 'vendor' && !draft.vendor.issuer) change(next => { next.vendor.issuer = signer })
+  notice('Adena is connected to Onyx.')
+})
+$('review-payment').onclick = paymentReview
+$('payment-cancel').onclick = () => $('payment-review').close()
+$('payment-cli').onclick = () => {
+  try { stage(reviewed) } catch (error) { $('payment-review').close(); notice(error.message) }
+}
+$('payment-wallet').onclick = () => {
+  $('payment-review').close()
+  run(async () => {
+    const action = reviewed
+    if (await walletAccount() !== action.owner) throw new Error('Switch Adena to the reviewed signer.')
+    stage(action)
+    const response = await signOnyx(action)
+    if (response?.data?.hash) {
+      const hash = txHash(response.data.hash)
+      change(next => { Object.assign(next.action, { hash, walletHash: true }) })
+      await verify(hash)
+    } else if (response?.code === 4000) {
+      change(next => { next.action = null })
+      notice('Signing was canceled. Your inputs are saved.')
+    } else {
+      notice('Adena returned no transaction hash. Check wallet activity before clearing this action.', true)
+    }
+  })
+}
+$('verify-payment').onclick = () => {
+  const value = $('payment-hash').value
+  run(async () => {
+    const hash = txHash(value)
+    change(next => { next.action.hash = hash })
+    await verify(hash)
+  })
+}
+$('payment-hash').onchange = () => {
+  const value = $('payment-hash').value.trim()
+  try {
+    change(next => { next.action.hash = value ? txHash(value) : '' })
+    $('clear-payment').disabled = Boolean(draft.action.hash)
+  } catch { /* Verification reports invalid hashes explicitly. */ }
+}
+$('clear-payment').onclick = () => {
+  if (busy || draft.action.hash) return
+  change(next => { next.action = null })
+  notice('Action cleared. Your inputs are saved.')
+  render()
+}
+$('copy-payment').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(cliCommand(draft.action))
+    notice('Command copied.', true)
+  } catch { notice('Select and copy the displayed command.', true) }
+}
+
+try {
+  draft = { ...blank, ...saved() }
+  if (!draft.action && query.has('invoice')) {
+    draft.invoice = query.get('invoice')
+    draft.room = query.get('room') || ''
+    draft.role = roles.includes(query.get('role')) ? query.get('role') : 'funder'
+  }
+  change(() => {})
+} catch {
+  ready = false
+  notice('Browser storage is unavailable. Enable it to save drafts and pending actions.')
+}
+render()
+if (ready && draft.action?.hash) run(() => verify(draft.action.hash))
+else if (ready && draft.invoice) run(inspect)

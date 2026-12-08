@@ -41,3 +41,14 @@ dialog p { margin-top: .6rem; }
 dialog dt { font-size: .78rem; color: var(--muted); font-weight: 690; }
 dialog dd { margin: .2rem 0 .65rem; overflow-wrap: anywhere; }
 @media (max-width: 34rem) { .input-grid, .room-balances { grid-template-columns: 1fr; } }
+
+.role-controls { margin-bottom: 1.1rem; }
+.role-controls [aria-pressed="true"] { background: var(--pine); color: #fff; border-color: var(--pine); }
+.role-panel { margin-bottom: .9rem; }
+article.role-panel { margin-top: 1rem; margin-bottom: 0; }
+.term-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; }
+.term-list > div { border-top: 1px solid var(--line); padding-top: .55rem; }
+.term-list dt { font-size: .78rem; color: var(--muted); }
+.term-list dd { margin: .2rem 0 0; font-weight: 660; overflow-wrap: anywhere; }
+#program-lookup label { max-width: 13rem; }
+@media (max-width: 34rem) { .term-list { grid-template-columns: 1fr; } }
