@@ -38,14 +38,18 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-port="$(python3 - <<'PY'
+read -r port web_port < <(python3 - <<'PYTHON'
 import socket
-with socket.socket() as listener:
-    listener.bind(("127.0.0.1", 0))
-    print(listener.getsockname()[1])
-PY
-)"
+with socket.socket() as rpc_listener, socket.socket() as web_listener:
+    for listener in (rpc_listener, web_listener):
+        listener.bind(("127.0.0.1", 0))
+    print(rpc_listener.getsockname()[1], web_listener.getsockname()[1])
+PYTHON
+)
 rpc="http://127.0.0.1:$port"
+web="http://127.0.0.1:$web_port"
+rooms_page="/${grant_rooms#*/}"
+vendor_page="/${grant_vendor#*/}"
 key_home="$run_dir/keys"
 mkdir -m 700 "$key_home"
 password="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
@@ -65,13 +69,16 @@ cp -R "$repo_root/realms/grantrooms" "$run_dir/grantrooms"
 cp "$repo_root/fixtures/local-smoke/settlement/rollback.gno" "$run_dir/grantrooms/"
 "$dev" local -C "$repo_root/fixtures/local-smoke" -root "$tool_root/source" \
   -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
-  -add-account payee=100000000ugnot,1000000utest -no-watch -no-web \
+  -add-account payee=100000000ugnot,1000000utest -no-watch -web-listener "127.0.0.1:$web_port" \
   -node-rpc-listener "127.0.0.1:$port" vendor treasury \
   "$run_dir/grantrooms" "$repo_root/realms/grantvendor" >"$run_dir/node.log" 2>&1 &
 node_pid=$!
 
 render() {
   "$key" query -remote "$rpc" vm/qrender -data "$1:$2" | sed -n 's/^data: //p'
+}
+web_page() {
+  curl --fail --silent --show-error --max-time 10 "$web$1"
 }
 bank_balance() {
   "$key" query -remote "$rpc" "bank/balances/$1" |
@@ -119,6 +126,10 @@ for attempt in {1..60}; do
   sleep 0.25
 done
 test "$(render "$vendor" "")" = unpaid
+web_page "$rooms_page" >"$run_dir/page.html"
+grep -Fq 'No grant programs have been created' "$run_dir/page.html"
+web_page "$vendor_page" >"$run_dir/page.html"
+grep -Fq 'No invoices have been issued' "$run_dir/page.html"
 call "$grant_rooms" -func CreateProgram -args 'OAU Campus Grants' -args campus payee
 call "$grant_rooms" -func CreateProgram -args 'Independent Program' -args custom red
 expect_rejected 'program owner required' "$grant_rooms" -func AddRoom \
@@ -327,3 +338,54 @@ test "$(render "$treasury" red)" = "$red balance=5000000"
 test "$(bank_balance "$payee")" = "$((payee_before + 1000000))"
 test "$(render "$vendor" "")" = "paid by $blue"
 printf '%s\n' 'PASS: 1 GNOT moved from Blue to the vendor, Red stayed funded, and the vendor recorded Blue’s derived address'
+
+web_page "$rooms_page:program/1" >"$run_dir/page.html"
+for value in 'OAU Campus Grants' "$rooms_page:room/1" "$blue_address" "$red_address" \
+  'Allocated' 'Funded' 'Spent' 'Available' '3250000' '1750000'; do
+  grep -Fq "$value" "$run_dir/page.html"
+done
+web_page "$rooms_page:room/1" >"$run_dir/page.html"
+for value in "$blue_manager" "$rooms_page:program/1" 'Untracked' '1000000'; do
+  grep -Fq "$value" "$run_dir/page.html"
+done
+for entry in 1:voided 2:open 4:paid; do
+  web_page "$vendor_page:invoice/${entry%:*}" >"$run_dir/page.html"
+  grep -Fq "<strong>Status:</strong> ${entry#*:}" "$run_dir/page.html"
+  if [[ "$entry" == 4:paid ]]; then
+    grep -Fq "$vendor_page:receipt/4" "$run_dir/page.html"
+    grep -Fq "$blue_address" "$run_dir/page.html"
+  elif grep -Fq 'Verified paying room' "$run_dir/page.html"; then
+    exit 1
+  fi
+done
+web_page "$vendor_page:receipt/4" >"$run_dir/page.html"
+for value in 'Settlement receipt' "$blue_address" "$payee" '1250000 ugnot' \
+  "<strong>Confirmed block height:</strong> $settlement_height"; do
+  grep -Fq "$value" "$run_dir/page.html"
+done
+web_page "$vendor_page:receipt/2" >"$run_dir/page.html"
+grep -Fq 'Receipt unavailable' "$run_dir/page.html"
+web_page "$rooms_page:program/9223372036854775808" >"$run_dir/page.html"
+grep -Fq 'Grant view unavailable' "$run_dir/page.html"
+web_page "$vendor_page:invoice/9999" >"$run_dir/page.html"
+grep -Fq 'Vendor view unavailable' "$run_dir/page.html"
+printf '%s\n' 'PASS: public gnoweb pages show committed balances, invoice states, and the verified receipt without a wallet'
+
+for index in {2..11}; do
+  label="Room $index"
+  if [[ "$index" == 11 ]]; then label='[Example](https://example.org) | <demo-tag>'; fi
+  call "$grant_rooms" -func AddRoom -args 2 -args "$label" -args Demo -args "$red_manager" -args 10 red
+done
+web_page "$rooms_page:program/2" >"$run_dir/page.html"
+grep -Fq "$rooms_page:program/2/11" "$run_dir/page.html"
+if grep -Fq "$rooms_page:room/13" "$run_dir/page.html"; then exit 1; fi
+web_page "$rooms_page:program/2/11" >"$run_dir/page.html"
+grep -Fq "$rooms_page:room/13" "$run_dir/page.html"
+grep -Fq '[Example](https://example.org) | &lt;demo-tag&gt;' "$run_dir/page.html"
+if grep -Eq '<demo-tag>|href="https://example.org"' "$run_dir/page.html"; then exit 1; fi
+call "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 1000000 \
+  -args '[Example](https://example.org) <demo-tag>' payee
+web_page "$vendor_page:invoice/7" >"$run_dir/page.html"
+grep -Fq '[Example](https://example.org) &lt;demo-tag&gt;' "$run_dir/page.html"
+if grep -Eq '<demo-tag>|href="https://example.org"' "$run_dir/page.html"; then exit 1; fi
+printf '%s\n' 'PASS: program room reads are paginated and labels stay literal in gnoweb'
