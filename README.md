@@ -23,6 +23,21 @@ The runner loads a rollback fixture into a temporary copy of the Grant Rooms rea
 
 The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno.land:443`. Public deployment and package activation are tracked in [#8](https://github.com/Ay-obami/grant-rooms/issues/8).
 
+## Shareable gnoweb views
+
+Open these paths on a gnoweb instance connected to the chain where the realms are deployed. The pages read committed state and are accessible without a wallet. The smoke test checks them over HTTP on a local gnoweb instance.
+
+| View | Path |
+|---|---|
+| Program directory | `/r/ayobami/grantrooms` |
+| Program and room budgets | `/r/ayobami/grantrooms:program/1` |
+| Room treasury and reconciliation | `/r/ayobami/grantrooms:room/1` |
+| Invoice directory | `/r/ayobami/grantvendor` |
+| Invoice terms and status | `/r/ayobami/grantvendor:invoice/4` |
+| Settlement receipt | `/r/ayobami/grantvendor:receipt/4` |
+
+Replace the numeric IDs with the records you want to share. The directories and program room tables show up to ten records at a time. A paid invoice links to the receipt with the verified payer and confirmed block height.
+
 ## Program and room realm
 
 The realm at `gno.land/r/ayobami/grantrooms` exposes `CreateProgram(name, template)` and `AddRoom(programID, name, team, manager, allocated)`. The program owner creates its rooms. Each room starts with one fixed manager and a planned allocation in integer `ugnot`. Setup calls require a direct user signature and reject attached funds.
