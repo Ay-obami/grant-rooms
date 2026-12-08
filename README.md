@@ -2,7 +2,9 @@
 
 Give every grant its own treasury. Pay a vendor-issued invoice once and let the vendor and funder verify the same settlement.
 
-Grant Rooms is a solo Gnome Tavern project for Gno.land. The campus walkthrough will show a funder creating two grant rooms. Blue pays a vendor invoice from its own budget. Red keeps its balance, and the vendor’s receipt identifies which grant paid.
+Grant Rooms is a solo Gnome Tavern project for Gno.land. In the campus walkthrough, Blue pays a vendor invoice from its own budget. Red keeps its balance, and the vendor’s receipt identifies which grant paid.
+
+[Open the product landing page](https://ay-obami.github.io/grant-rooms/) or read the [landing narration](docs/landing-narration.md). To preview the landing page locally, run `python3 -m http.server 8000 --directory docs` and open `http://localhost:8000`.
 
 ## Build status
 

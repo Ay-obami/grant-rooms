@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Give each grant its own treasury and trace every vendor payment back to a verified invoice receipt. Explore the public Grant Rooms demo on Gno.">
+  <meta name="theme-color" content="#f8f6ee">
+  <title>Grant Rooms | A treasury for every grant</title>
+  <link rel="stylesheet" href="./grant-rooms.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="container masthead">
+    <a class="wordmark" href="./" aria-label="Grant Rooms home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      Grant Rooms
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#workflow">How it works</a>
+      <a href="#use-cases">Use cases</a>
+      <a class="source-link" href="https://github.com/Ay-obami/grant-rooms">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="container hero" aria-labelledby="headline">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Grant operations on Gno</p>
+        <h1 id="headline">Give every grant <em>its own treasury.</em></h1>
+        <p class="lede">When teams share a wallet, someone has to match each transfer to the right grant and invoice. Grant Rooms gives each grant a separate Gno address and ties vendor payments to verified receipts.</p>
+        <div class="actions">
+          <a class="button button-primary" href="https://onyx.testnets.gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantrooms:program/1">Open campus demo <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="#workflow">See how it works <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="browser-note">Inspect the public demo without connecting a wallet.</p>
+      </div>
+
+      <figure class="proof" aria-labelledby="proof-title">
+        <figcaption class="proof-bar">
+          <div>
+            <p class="proof-kicker">Campus case study</p>
+            <h2 id="proof-title">OAU Campus Grants</h2>
+          </div>
+          <span class="network"><span class="status-dot" aria-hidden="true"></span>Onyx testnet</span>
+        </figcaption>
+
+        <div class="balances">
+          <div class="balance">
+            <span class="room-label"><i class="room-dot blue" aria-hidden="true"></i>Blue Grant</span>
+            <p class="amount"><strong>4</strong><span>test GNOT</span></p>
+            <span class="balance-note">5 funded · 1 spent</span>
+          </div>
+          <div class="balance">
+            <span class="room-label"><i class="room-dot red" aria-hidden="true"></i>Red Grant</span>
+            <p class="amount"><strong>5</strong><span>test GNOT</span></p>
+            <span class="balance-note">5 funded · 0 spent</span>
+          </div>
+        </div>
+
+        <a class="receipt" href="https://onyx.testnets.gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantvendor:receipt/1" aria-label="Verify settlement receipt for invoice AV-104">
+          <span class="receipt-icon" aria-hidden="true">✓</span>
+          <span class="receipt-title"><strong>Invoice AV-104 settled</strong><span>Vendor received 1 test GNOT from Blue</span></span>
+          <span class="receipt-arrow" aria-hidden="true">↗</span>
+        </a>
+        <p class="proof-foot">Balance snapshot after the verified payment</p>
+      </figure>
+    </section>
+
+    <section class="workflow section-band" id="workflow" aria-labelledby="workflow-title">
+      <div class="container section-grid">
+        <div class="section-heading">
+          <p class="eyebrow">How it works</p>
+          <h2 id="workflow-title">From allocation to receipt.</h2>
+          <p>Follow the budget and the payment through records both the funder and vendor can inspect.</p>
+        </div>
+        <ol class="steps">
+          <li><h3>Set up the program</h3><p>Create a room for each grant and assign its manager and budget.</p></li>
+          <li><h3>Fund each room</h3><p>Gno gives each room its own native address under one program realm. The funder can see each room’s funded, spent, and available amounts.</p></li>
+          <li><h3>Settle the invoice</h3><p>The assigned manager approves the vendor’s invoice. The vendor realm verifies the payer, debit, and credit before recording the receipt in the same transaction.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="container use-cases" id="use-cases" aria-labelledby="use-cases-title">
+      <div class="section-heading">
+        <p class="eyebrow">Use cases</p>
+        <h2 id="use-cases-title">One workflow for different grant programs.</h2>
+      </div>
+      <div class="case-grid">
+        <article><h3>Ecosystem programs</h3><p>Fund builder teams and trace vendor payments back to each grant.</p></article>
+        <article><h3>Foundations</h3><p>Issue budgets to community partners and review how much each partner has spent.</p></article>
+        <article><h3>Campus unions</h3><p>Give committees separate event budgets and inspect which room paid each vendor.</p></article>
+      </div>
+    </section>
+
+    <section class="container evidence" aria-labelledby="evidence-title">
+      <div>
+        <h2 id="evidence-title">Check the transaction yourself.</h2>
+        <p>The receipt identifies the paying room and exact amount. The wrong-room attempt was rejected and moved no grant funds.</p>
+      </div>
+      <div class="evidence-links">
+        <a href="https://rpc.onyx.testnets.gno.land:443/tx?hash=%22c1T1S%2Bpaw1gI4OWs2bO1wgZJeGrfg2mhBsHfDS6lCIU%3D%22">Successful payment <span aria-hidden="true">↗</span></a>
+        <a href="https://rpc.onyx.testnets.gno.land:443/tx?hash=%22xvBtvWLqmumN5ZVUToDUceUWE8jHMuupQxvnAOCy3Sk%3D%22">Rejected wrong-room attempt <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container footer">
+    <span>Grant Rooms</span>
+    <a href="https://github.com/Ay-obami/grant-rooms/blob/main/docs/onyx-demo-evidence.md">Demo evidence and reproduction <span aria-hidden="true">↗</span></a>
+  </footer>
+</body>
+</html>
