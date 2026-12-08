@@ -25,6 +25,9 @@ cleanup() {
   fi
   if (( status != 0 )); then
     if [[ -f "$run_dir/tx.log" ]]; then cat "$run_dir/tx.log" >&2; fi
+    for log in "$run_dir"/competing-*.log; do
+      if [[ -f "$log" ]]; then cat "$log" >&2; fi
+    done
     if [[ -f "$run_dir/node.log" ]]; then
       sed '/mnemonic=/d' "$run_dir/node.log" | tail -25 >&2
     fi
@@ -58,11 +61,13 @@ blue_manager="$(signer_address blue)"
 red_manager="$(signer_address red)"
 test -n "$payee" && test -n "$blue_manager" && test -n "$red_manager"
 
+cp -R "$repo_root/realms/grantrooms" "$run_dir/grantrooms"
+cp "$repo_root/fixtures/local-smoke/settlement/rollback.gno" "$run_dir/grantrooms/"
 "$dev" local -C "$repo_root/fixtures/local-smoke" -root "$tool_root/source" \
   -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
   -add-account payee=100000000ugnot,1000000utest -no-watch -no-web \
   -node-rpc-listener "127.0.0.1:$port" vendor treasury \
-  "$repo_root/realms/grantrooms" "$repo_root/realms/grantvendor" >"$run_dir/node.log" 2>&1 &
+  "$run_dir/grantrooms" "$repo_root/realms/grantvendor" >"$run_dir/node.log" 2>&1 &
 node_pid=$!
 
 render() {
@@ -76,7 +81,7 @@ tx() {
   local action="$1"; shift
   printf '%s\n' "$password" | "$key" maketx "$action" -home "$key_home" \
     -insecure-password-stdin -remote "$rpc" -chainid dev -simulate skip \
-    -gas-wanted 16000000 -gas-fee 100000ugnot "$@" >"$run_dir/tx.log" 2>&1
+    -gas-wanted 16000000 -gas-fee 100000ugnot "$@" >"${tx_log:-$run_dir/tx.log}" 2>&1
 }
 call() {
   local pkgpath="$1"; shift
@@ -238,11 +243,68 @@ test "$(bank_balance "$red_address")" = 5000000
 test "$(bank_balance "$payee")" = "$((payee_before + 1250000))"
 printf '%s\n' 'PASS: canonical invoice settled once for 1.25 GNOT, with an exact vendor credit and room debit'
 
+call "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 2000000 -args AV-108 payee
+payee_before="$(bank_balance "$payee")"
+blue_before="$(bank_balance "$blue_address")"
+red_before="$(bank_balance "$red_address")"
+accounting_before="$(evaluate 'ReadRoomBalance(1)')"
+expect_rejected 'invoice settlement balance mismatch' "$grant_rooms" -func ExerciseSettlementRollback \
+  -args 1 -args 5 blue
+grep -Eq '^EVENTS:[[:space:]]+\[\]$' "$run_dir/tx.log"
+test "$(bank_balance "$blue_address")" = "$blue_before"
+test "$(bank_balance "$red_address")" = "$red_before"
+test "$(bank_balance "$payee")" = "$payee_before"
+test "$(evaluate 'ReadRoomBalance(1)')" = "$accounting_before"
+test "$(invoice_value 'ReadInvoice(5).State')" = '("open" string)'
+expect_invoice_query_rejected 'settlement not found' 'ReadSettlement(5).Amount'
+printf '%s\n' 'PASS: vendor rejection after the native send restored balances, invoice state, and grant accounting'
+
+# Two clients submit the same invoice independently, with distinct transaction memos.
+# Copy the disposable key store so opening it does not serialize the clients.
+cp -R "$key_home" "$run_dir/competing-a"
+cp -R "$key_home" "$run_dir/competing-b"
+(
+  key_home="$run_dir/competing-a" tx_log="$run_dir/competing-a.log" \
+    call "$grant_rooms" -func PayInvoice -args 1 -args 5 -memo competing-a blue
+) &
+attempt_a=$!
+(
+  key_home="$run_dir/competing-b" tx_log="$run_dir/competing-b.log" \
+    call "$grant_rooms" -func PayInvoice -args 1 -args 5 -memo competing-b blue
+) &
+attempt_b=$!
+successes=0
+if wait "$attempt_a"; then ((successes += 1)); fi
+if wait "$attempt_b"; then ((successes += 1)); fi
+test "$successes" = 1
+test "$(grep -hF '"type":"InvoiceSettled"' "$run_dir"/competing-*.log | wc -l)" -eq 1
+if grep -Fq 'signature verification failed; verify correct account, sequence, and chain-id' \
+  "$run_dir"/competing-*.log; then
+  printf '%s\n' 'The competing request lost at the account sequence check.'
+else
+  grep -Fq 'invoice is not open' "$run_dir"/competing-*.log
+  printf '%s\n' 'The competing request reached the realm and found the invoice paid.'
+fi
+# Verify the contract also rejects a replay with a fresh account sequence.
+expect_rejected 'invoice is not open' "$grant_rooms" -func PayInvoice -args 1 -args 5 blue
+test "$(bank_balance "$blue_address")" = "$((blue_before - 2000000))"
+test "$(bank_balance "$red_address")" = "$red_before"
+test "$(bank_balance "$payee")" = "$((payee_before + 2000000))"
+test "$(evaluate 'ReadRoomBalance(1).Spent')" = '(3250000 int64)'
+test "$(invoice_value 'ReadInvoice(5).State')" = '("paid" string)'
+test "$(invoice_value 'ReadSettlement(5).Amount')" = '(2000000 int64)'
+printf '%s\n' 'PASS: competing submissions produced one payment and proved the rolled-back invoice could settle'
+
 call "$treasury" -func Open -args blue blue
 call "$treasury" -func Open -args red red
 read -r blue _ <<<"$(render "$treasury" blue)"
 read -r red _ <<<"$(render "$treasury" red)"
 test -n "$blue" && test -n "$red" && test "$blue" != "$red"
+call "$grant_vendor" -func IssueInvoice -args "$blue" -args 1000000 -args HOST-CHECK payee
+expect_rejected 'authorized room sub-realm required' "$treasury" -func BeginForeignSettlement -args 6 blue
+test "$(invoice_value 'ReadInvoice(6).State')" = '("open" string)'
+expect_invoice_query_rejected 'settlement not found' 'ReadSettlement(6).Amount'
+printf '%s\n' 'PASS: even a matching sub-realm address cannot settle from an unrelated host'
 tx send -to "$blue" -send 5000000ugnot blue
 tx send -to "$red" -send 5000000ugnot red
 test "$(render "$treasury" blue)" = "$blue balance=5000000"
