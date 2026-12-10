@@ -5,34 +5,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Configure and fund your grant rooms on the Gno Onyx testnet.">
   <title>Funder Workspace | Grant Rooms</title>
-  <link rel="stylesheet" href="./grant-rooms.css">
+  <link rel="stylesheet" href="./brand.css">
   <link rel="stylesheet" href="./workspace.css">
   <script type="module" src="./workspace.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="container masthead">
-    <a class="wordmark" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Grant Rooms</a>
-    <nav aria-label="Main navigation"><a class="source-link" href="https://onyx.testnets.gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantrooms:program/1">Public demo ↗</a></nav>
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <a class="wordmark" href="./" aria-label="Grant Rooms home"><span class="mark" aria-hidden="true"></span>Grant Rooms</a>
+      <nav aria-label="Workspace">
+        <a href="./setup.html" aria-current="page">Funder setup</a>
+        <a href="./payments.html">Invoices &amp; payments</a>
+      </nav>
+      <a class="demo-link" href="./payments.html?invoice=1&amp;room=1">Campus example</a>
+    </div>
   </header>
   <main id="main" class="container workspace">
     <div class="workspace-heading">
-      <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Onyx testnet</p>
-      <h1>Set up a grant program.</h1>
-      <p>Review each action before signing it with Adena or gnokey. Draft inputs and pending transactions are saved in this browser.</p>
-      <button type="button" class="button button-outline" id="connect">Connect Adena</button>
+      <div class="workspace-intro">
+        <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Onyx testnet</p>
+        <h1>Set up a grant program</h1>
+        <p>Create a program, give each grant a treasury, and add funding as it becomes available.</p>
+      </div>
+      <div class="workspace-tools">
+        <button type="button" class="button button-outline" id="connect">Connect Adena</button>
+        <p>Drafts are saved in this browser.</p>
+      </div>
       <p id="notice" class="notice" role="status"></p>
-      <p><a href="./payments.html">Open invoices and payments ↗</a></p>
     </div>
     <form id="workspace-form" class="workspace-form">
-      <section class="workspace-panel" aria-labelledby="program-title">
+      <section class="workspace-panel program-panel" aria-labelledby="program-title">
         <div class="panel-header"><h2 id="program-title">Program</h2><span id="program-state">Draft</span></div>
         <div class="input-grid">
           <label>Program name<input name="programName" maxlength="80" autocomplete="off"></label>
           <label>Program type<select name="template"><option value="ecosystem">Ecosystem program</option><option value="foundation">Foundation</option><option value="campus">Campus union</option><option value="custom">Custom</option></select></label>
           <label class="span-input">Funder address<input name="owner" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
         </div>
-        <div class="panel-actions"><button type="button" class="button button-primary" id="program-action">Review program</button><a id="program-link" hidden>Public program ↗</a></div>
+        <div class="panel-actions"><button type="button" class="button button-primary" id="program-action">Review program</button><a id="program-link" hidden>Public program</a></div>
       </section>
       <section class="workspace-panel" aria-labelledby="rooms-title">
         <div class="panel-header"><div><h2 id="rooms-title">Grant rooms</h2><p>Fund each room independently. Its manager can use the confirmed balance while other rooms await funds.</p></div></div>
@@ -41,6 +51,10 @@
           <button type="button" class="button button-outline" id="add-count">Add from count</button>
           <button type="button" class="button button-outline" id="add-one">Add one room</button>
           <button type="button" class="button button-outline" id="refresh">Refresh balances</button>
+        </div>
+        <div id="empty-rooms" class="empty-state">
+          <strong>No rooms in this draft yet</strong>
+          <p>Add one room or enter a count to plan several budgets together.</p>
         </div>
         <div id="rooms"></div>
       </section>
@@ -53,7 +67,7 @@
       <div class="panel-actions">
         <button type="button" class="button button-primary" id="verify">Verify on Onyx</button>
         <button type="button" class="button button-outline" id="clear-pending">I did not submit this action</button>
-        <a id="pending-link" hidden>View on Onyx RPC ↗</a>
+        <a id="pending-link" hidden>View on Onyx RPC</a>
       </div>
       <p id="pending-notice" role="status"></p>
     </section>
@@ -69,7 +83,7 @@
       </div>
       <dl class="room-balances"><div><dt>Planned</dt><dd class="planned"></dd></div><div><dt>Confirmed funding</dt><dd class="funded"></dd></div><div><dt>Available</dt><dd class="available"></dd></div></dl>
       <label class="deposit" hidden>Deposit now (test GNOT)<input name="deposit" inputmode="decimal"></label>
-      <div class="panel-actions"><button type="button" class="button button-primary room-action"></button><button type="button" class="button button-outline remove-room">Remove draft</button><a class="public-room" hidden>Public room ↗</a></div>
+      <div class="panel-actions"><button type="button" class="button button-primary room-action"></button><button type="button" class="button button-outline remove-room">Remove draft</button><a class="public-room" hidden>Public room</a></div>
     </article>
   </template>
   <dialog id="review" aria-labelledby="review-title">

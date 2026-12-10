@@ -59,6 +59,7 @@ function renderInvoice() {
   if (!current) return
   const { invoice, room, balance, receipt, hash } = current
   $('invoice-heading').textContent = 'Invoice #' + invoice.id + ' · ' + invoice.reference
+  $('invoice-state').dataset.tone = { open: 'pending', paid: 'positive', voided: 'neutral' }[invoice.state] || 'neutral'
   $('invoice-state').textContent = {open: 'Open', paid: 'Paid on Onyx', voided: 'Voided'}[invoice.state] || invoice.state
   const fields = [
     ['Authorized room treasury', invoice.room], ['Vendor recipient', invoice.recipient],
@@ -112,6 +113,7 @@ function render() {
   $('payment-action').hidden = !record
   $('action-controls').hidden = !draft.action
   if (record) {
+    $('action-state').dataset.tone = draft.action ? 'pending' : record.status === 'Rejected on Onyx' ? 'negative' : 'positive'
     $('action-state').textContent = draft.action ? 'Pending verification' : record.status
     $('action-summary').textContent = record.title
     link($('action-tx'), record.hash && txURL(record.hash))

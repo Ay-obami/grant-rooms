@@ -5,21 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Issue a vendor invoice, approve a grant payment, or verify a settlement on Onyx.">
   <title>Invoices &amp; Payments | Grant Rooms</title>
-  <link rel="stylesheet" href="./grant-rooms.css">
+  <link rel="stylesheet" href="./brand.css">
   <link rel="stylesheet" href="./workspace.css">
   <script type="module" src="./payments.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="container masthead">
-    <a class="wordmark" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Grant Rooms</a>
-    <nav aria-label="Main navigation"><a class="source-link" href="./setup.html">Funder setup ↗</a></nav>
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <a class="wordmark" href="./" aria-label="Grant Rooms home"><span class="mark" aria-hidden="true"></span>Grant Rooms</a>
+      <nav aria-label="Workspace">
+        <a href="./setup.html">Funder setup</a>
+        <a href="./payments.html" aria-current="page">Invoices &amp; payments</a>
+      </nav>
+      <a class="demo-link" href="./payments.html?invoice=1&amp;room=1">Campus example</a>
+    </div>
   </header>
   <main id="main" class="container workspace">
     <div class="workspace-heading">
-      <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Onyx testnet</p>
-      <h1>Invoices and payments.</h1>
-      <p>Vendors set the terms. Managers review and pay from their room. Funders verify the same receipt.</p>
+      <div class="workspace-intro">
+        <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Onyx testnet</p>
+        <h1>Invoices and payments</h1>
+        <p>Issue a vendor invoice, pay it from the assigned grant, or inspect the confirmed receipt.</p>
+      </div>
       <button type="button" class="button button-outline" id="connect-payment">Connect Adena</button>
       <p id="payment-notice" class="notice" role="status"></p>
     </div>
@@ -29,59 +37,62 @@
       <button type="button" class="button button-outline" data-role="funder" aria-pressed="true">Funder</button>
     </div>
 
-    <section id="vendor-view" class="workspace-panel role-panel" aria-labelledby="vendor-title" hidden>
-      <div class="panel-header"><div><h2 id="vendor-title">Issue an invoice</h2><p>The vendor who signs receives the payment. Use the grant room’s treasury address.</p></div></div>
-      <form id="vendor-form">
-        <div class="input-grid">
-          <label>Vendor address<input name="issuer" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
-          <label>Room treasury address<input name="treasury" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
-          <label>Reference<input name="reference" maxlength="80" autocomplete="off" placeholder="AV-104"></label>
-          <label>Amount (test GNOT)<input name="amount" inputmode="decimal" placeholder="1.00"></label>
-        </div>
-        <div class="panel-actions"><button type="submit" class="button button-primary">Review invoice</button></div>
-      </form>
-    </section>
+    <div class="payment-grid">
+      <section id="vendor-view" class="workspace-panel role-panel" aria-labelledby="vendor-title" hidden>
+        <div class="panel-header"><div><h2 id="vendor-title">Issue an invoice</h2><p>The vendor who signs receives the payment. Use the grant room’s treasury address.</p></div></div>
+        <form id="vendor-form">
+          <div class="input-grid">
+            <label>Vendor address<input name="issuer" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
+            <label>Room treasury address<input name="treasury" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
+            <label>Reference<input name="reference" maxlength="80" autocomplete="off" placeholder="AV-104"></label>
+            <label>Amount (test GNOT)<input name="amount" inputmode="decimal" placeholder="1.00"></label>
+          </div>
+          <div class="panel-actions"><button type="submit" class="button button-primary">Review invoice</button></div>
+        </form>
+      </section>
 
-    <section class="workspace-panel role-panel" aria-labelledby="lookup-title">
-      <div class="panel-header"><div><h2 id="lookup-title">Find an invoice</h2><p>Look up the canonical terms, status, and receipt directly from Onyx.</p></div></div>
-      <form id="lookup-form">
-        <div class="input-grid">
-          <label>Invoice ID<input name="invoice" inputmode="numeric" autocomplete="off" placeholder="1"></label>
-          <label id="room-id-label" hidden>Room ID<input name="room" inputmode="numeric" autocomplete="off" placeholder="1"></label>
-        </div>
-        <div class="panel-actions">
-          <button type="submit" class="button button-primary">Load invoice</button>
-          <a href="?invoice=1&amp;room=1">Open the campus example ↗</a>
-        </div>
-      </form>
-      <article id="invoice-card" class="room-card role-panel" hidden>
-        <div class="panel-header"><h3 id="invoice-heading"></h3><span id="invoice-state"></span></div>
-        <dl id="invoice-terms" class="term-list"></dl>
-        <p id="manager-note" class="notice"></p>
-        <div class="panel-actions">
-          <button type="button" class="button button-primary" id="review-payment" hidden>Review payment</button>
-          <a id="native-invoice">Public invoice ↗</a>
-          <a id="share-invoice">Share this view ↗</a>
-        </div>
-      </article>
-      <article id="receipt-card" class="room-card role-panel" hidden>
-        <div class="panel-header"><h3>Settlement receipt</h3><span>Onyx confirmed</span></div>
-        <dl id="receipt-terms" class="term-list"></dl>
-        <p id="receipt-note" role="status"></p>
-        <div class="panel-actions">
-          <a id="native-receipt">Public receipt ↗</a>
-          <a id="settlement-tx" hidden>Verified transaction ↗</a>
-        </div>
-      </article>
-    </section>
+      <section class="workspace-panel role-panel lookup-panel" aria-labelledby="lookup-title">
+        <div class="panel-header"><div><h2 id="lookup-title">Find an invoice</h2><p>Enter an invoice ID to see who can pay, what is owed, and whether it settled.</p></div></div>
+        <form id="lookup-form">
+          <div class="input-grid">
+            <label>Invoice ID<input name="invoice" inputmode="numeric" autocomplete="off" placeholder="1"></label>
+            <label id="room-id-label" hidden>Room ID<input name="room" inputmode="numeric" autocomplete="off" placeholder="1"></label>
+          </div>
+          <div class="panel-actions">
+            <button type="submit" class="button button-primary">Load invoice</button>
+            <a href="?invoice=1&amp;room=1">Open the campus example</a>
+          </div>
+        </form>
+        <article id="invoice-card" class="room-card role-panel" hidden>
+          <div class="panel-header"><h3 id="invoice-heading"></h3><span id="invoice-state"></span></div>
+          <dl id="invoice-terms" class="term-list"></dl>
+          <p id="manager-note" class="notice"></p>
+          <div class="panel-actions">
+            <button type="button" class="button button-primary" id="review-payment" hidden>Review payment</button>
+            <a id="native-invoice">Public invoice</a>
+            <a id="share-invoice">Share this view</a>
+          </div>
+        </article>
+        <article id="receipt-card" class="room-card role-panel" hidden>
+          <div class="panel-header"><h3>Settlement receipt</h3><span data-tone="positive">Onyx confirmed</span></div>
+          <dl id="receipt-terms" class="term-list"></dl>
+          <p id="receipt-note" role="status"></p>
+          <div class="panel-actions">
+            <a id="native-receipt">Public receipt</a>
+            <a id="settlement-tx" hidden>Verified transaction</a>
+          </div>
+        </article>
+      </section>
 
-    <section id="funder-view" class="workspace-panel role-panel" aria-labelledby="funder-title">
-      <div class="panel-header"><div><h2 id="funder-title">Follow a funded program</h2><p>Open the native program ledger to compare planned, funded, spent, and available amounts by room.</p></div></div>
-      <form id="program-lookup">
-        <label>Program ID<input name="program" inputmode="numeric" autocomplete="off" placeholder="1"></label>
-        <div class="panel-actions"><button type="submit" class="button button-outline">Find public program</button><a id="tracked-program" hidden>Open public program ↗</a></div>
-      </form>
-    </section>
+      <section id="funder-view" class="workspace-panel role-panel" aria-labelledby="funder-title">
+        <div class="panel-header"><div><h2 id="funder-title">Follow a funded program</h2><p>Open the native program ledger to compare planned, funded, spent, and available amounts by room.</p></div></div>
+        <form id="program-lookup">
+          <label>Program ID<input name="program" inputmode="numeric" autocomplete="off" placeholder="1"></label>
+          <div class="panel-actions"><button type="submit" class="button button-outline">Find public program</button><a id="tracked-program" hidden>Open public program</a></div>
+        </form>
+      </section>
+
+    </div>
 
     <section class="workspace-panel pending" id="payment-action" aria-labelledby="action-title" hidden>
       <div class="panel-header"><h2 id="action-title">Transaction</h2><span id="action-state"></span></div>
@@ -94,7 +105,7 @@
           <button type="button" class="button button-outline" id="clear-payment">I did not submit this action</button>
         </div>
       </div>
-      <div class="panel-actions"><a id="action-tx" hidden>Transaction result ↗</a></div>
+      <div class="panel-actions"><a id="action-tx" hidden>Transaction result</a></div>
       <p id="action-notice" role="status"></p>
     </section>
   </main>

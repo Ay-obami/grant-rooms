@@ -56,7 +56,9 @@ function renderRoom(room, index, locked) {
   const card = $('room-template').content.firstElementChild.cloneNode(true)
   card.querySelector('h3').textContent = room.name || 'Room ' + (index + 1)
   const funded = BigInt(room.funded || '0') > 0n
-  card.querySelector('.room-status').textContent = !room.id ? 'Draft' :
+  const status = card.querySelector('.room-status')
+  status.dataset.tone = !room.id ? 'neutral' : funded ? 'positive' : 'pending'
+  status.textContent = !room.id ? 'Draft' :
     funded ? (BigInt(room.funded) < BigInt(micro(room.allocation)) ? 'Partially funded' : 'Funded') : 'Awaiting funds'
   card.querySelector('.planned').textContent = planned(room.allocation)
   card.querySelector('.funded').textContent = gnot(room.funded || '0')
@@ -92,10 +94,12 @@ function render() {
   $('connect').disabled = locked
   $('program-action').hidden = Boolean(draft.programId)
   $('program-action').disabled = locked
+  $('program-state').dataset.tone = draft.programId ? 'positive' : 'neutral'
   $('program-state').textContent = draft.programId ? 'Confirmed · #' + draft.programId : 'Draft'
   link($('program-link'), draft.programId && web + ':program/' + draft.programId)
   for (const id of ['room-count', 'add-count', 'add-one']) $(id).disabled = locked
   $('refresh').disabled = locked || !draft.rooms.some(room => room.id)
+  $('empty-rooms').hidden = draft.rooms.length > 0
   $('rooms').replaceChildren(...draft.rooms.map((room, index) => renderRoom(room, index, locked)))
   $('pending').hidden = !draft.pending
   if (draft.pending) {
