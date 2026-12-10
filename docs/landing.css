@@ -1,21 +1,3 @@
-@font-face {
-  font-family: Manrope;
-  src: url("./assets/manrope-latin.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-}
-:root {
-  --ink: #17182c;
-  --muted: #56576f;
-  --brand: #4335be;
-  --brand-dark: #312592;
-  --line: #dfdfec;
-  --paper: #fcfcff;
-  font-family: Manrope, system-ui, sans-serif;
-  color: var(--ink);
-  background: var(--paper);
-}
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body, h1, h2, h3, p, dl, dd { margin: 0; }
@@ -29,8 +11,6 @@ button { font: inherit; }
 .navigation { border-bottom: 1px solid #e7e6f0; background: #fcfcff; }
 .nav-inner, .footer { min-height: 4.8rem; display: flex; justify-content: space-between; align-items: center; gap: 1.2rem; }
 .logo { display: inline-flex; align-items: center; gap: .55rem; white-space: nowrap; text-decoration: none; font-size: 1.07rem; letter-spacing: -.035em; font-weight: 800; }
-.mark { display: inline-grid; place-items: center; flex: none; width: 1.8rem; aspect-ratio: 1; border-radius: .5rem; background: var(--brand); }
-.mark::before { content: ""; width: .7rem; height: .7rem; border: 1.5px solid white; border-radius: .11rem; box-shadow: -.18rem .18rem 0 -.02rem #c7bcff; transform: translate(.07rem, -.06rem); }
 nav { display: flex; align-items: center; gap: clamp(1rem, 2.5vw, 2rem); }
 nav a { font-size: .86rem; font-weight: 700; text-decoration: none; color: var(--muted); }
 nav a:hover { color: var(--brand); text-decoration: underline; }

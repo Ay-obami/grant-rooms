@@ -1,0 +1,20 @@
+@font-face {
+  font-family: Manrope;
+  src: url("./assets/manrope-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+:root {
+  --ink: #17182c;
+  --muted: #56576f;
+  --brand: #4335be;
+  --brand-dark: #312592;
+  --line: #dfdfec;
+  --paper: #fcfcff;
+  font-family: Manrope, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+.mark { display: inline-grid; place-items: center; flex: none; width: 1.8rem; aspect-ratio: 1; border-radius: .5rem; background: var(--brand); }
+.mark::before { content: ""; width: .7rem; height: .7rem; border: 1.5px solid white; border-radius: .11rem; box-shadow: -.18rem .18rem 0 -.02rem #c7bcff; transform: translate(.07rem, -.06rem); }
