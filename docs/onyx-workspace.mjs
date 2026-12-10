@@ -1,7 +1,7 @@
 export const chainId = 'onyx-1'
 export const rpc = 'https://rpc.onyx.testnets.gno.land:443'
 export const realm = 'gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantrooms'
-export const web = 'https://onyx.testnets.gno.land/' + realm.slice('gno.land/'.length)
+export const ledgerWeb = 'https://onyx.testnets.gno.land/' + realm.slice('gno.land/'.length).replace(/grantrooms$/, 'grantviews')
 const maxInt = 9223372036854775807n
 const bech32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 const text = new TextDecoder('utf-8', { fatal: true })

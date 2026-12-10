@@ -1,4 +1,4 @@
-import { address, chainId, cliCommand, gnot, label, micro, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, web } from './onyx-workspace.mjs'
+import { address, chainId, cliCommand, gnot, label, micro, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
 
 const storageKey = 'grant-rooms/onyx-1/funder-v1'
 const $ = id => document.getElementById(id)
@@ -64,7 +64,7 @@ function renderRoom(room, index, locked) {
   card.querySelector('.funded').textContent = gnot(room.funded || '0')
   card.querySelector('.available').textContent = room.id && room.available != null ? gnot(room.available) : '—'
   card.querySelector('.deposit').hidden = !room.id
-  link(card.querySelector('.public-room'), room.id && web + ':room/' + room.id)
+  link(card.querySelector('.public-room'), room.id && ledgerWeb + ':room/' + room.id)
   for (const field of card.querySelectorAll('input')) {
     field.value = room[field.name] || ''
     field.disabled = locked || Boolean(room.id && field.name !== 'deposit')
@@ -96,7 +96,7 @@ function render() {
   $('program-action').disabled = locked
   $('program-state').dataset.tone = draft.programId ? 'positive' : 'neutral'
   $('program-state').textContent = draft.programId ? 'Confirmed · #' + draft.programId : 'Draft'
-  link($('program-link'), draft.programId && web + ':program/' + draft.programId)
+  link($('program-link'), draft.programId && ledgerWeb + ':program/' + draft.programId)
   for (const id of ['room-count', 'add-count', 'add-one']) $(id).disabled = locked
   $('refresh').disabled = locked || !draft.rooms.some(room => room.id)
   $('empty-rooms').hidden = draft.rooms.length > 0

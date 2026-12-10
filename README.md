@@ -27,16 +27,18 @@ The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno
 
 ## Shareable gnoweb views
 
+The [public Onyx ledger](https://onyx.testnets.gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantviews:program/1) reads the deployed grant and invoice records in GNOT. Each page links back to its original realm record.
+
 Open these paths on a gnoweb instance connected to the chain where the realms are deployed. The pages read committed state and are accessible without a wallet. The smoke test checks them over HTTP on a local gnoweb instance.
 
 | View | Path |
 |---|---|
 | Program directory | `/r/ayobami/grantrooms` |
-| Program and room budgets | `/r/ayobami/grantrooms:program/1` |
-| Room treasury and reconciliation | `/r/ayobami/grantrooms:room/1` |
+| Program and room budgets | `/r/ayobami/grantviews:program/1` |
+| Room treasury and reconciliation | `/r/ayobami/grantviews:room/1` |
 | Invoice directory | `/r/ayobami/grantvendor` |
-| Invoice terms and status | `/r/ayobami/grantvendor:invoice/4` |
-| Settlement receipt | `/r/ayobami/grantvendor:receipt/4` |
+| Invoice terms and status | `/r/ayobami/grantviews:invoice/4` |
+| Settlement receipt | `/r/ayobami/grantviews:receipt/4` |
 
 Replace the numeric IDs with the records you want to share. The directories and program room tables show up to ten records at a time. A paid invoice links to the receipt with the verified payer and confirmed block height.
 

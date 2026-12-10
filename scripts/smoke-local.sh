@@ -11,6 +11,7 @@ vendor=gno.land/r/grant_rooms_smoke/vendor
 namespace="${GRANT_ROOMS_TEST_NAMESPACE:-ayobami}"
 grant_rooms="gno.land/r/$namespace/grantrooms"
 grant_vendor="gno.land/r/$namespace/grantvendor"
+grant_views="gno.land/r/$namespace/grantviews"
 
 if [[ ! -x "$key" || ! -x "$dev" || ! -d "$tool_root/source" ]]; then
   printf '%s\n' 'Run bash scripts/bootstrap-gno.sh from the checkout first.' >&2
@@ -52,6 +53,7 @@ rpc="http://127.0.0.1:$port"
 web="http://127.0.0.1:$web_port"
 rooms_page="/${grant_rooms#*/}"
 vendor_page="/${grant_vendor#*/}"
+views_page="/${grant_views#*/}"
 key_home="$run_dir/keys"
 mkdir -m 700 "$key_home"
 password="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
@@ -82,7 +84,7 @@ cp "$fixture_dir/settlement/rollback.gno" "$staged_realms/grantrooms/"
   -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
   -add-account payee=100000000ugnot,1000000utest -no-watch -web-listener "127.0.0.1:$web_port" \
   -node-rpc-listener "127.0.0.1:$port" vendor treasury \
-  "$staged_realms/grantrooms" "$staged_realms/grantvendor" >"$run_dir/node.log" 2>&1 &
+  "$staged_realms/grantrooms" "$staged_realms/grantvendor" "$staged_realms/grantviews" >"$run_dir/node.log" 2>&1 &
 node_pid=$!
 
 render() {
@@ -400,3 +402,24 @@ web_page "$vendor_page:invoice/7" >"$run_dir/page.html"
 grep -Fq '[Example](https://example.org) &lt;demo-tag&gt;' "$run_dir/page.html"
 if grep -Eq '<demo-tag>|href="https://example.org"' "$run_dir/page.html"; then exit 1; fi
 printf '%s\n' 'PASS: program room reads are paginated and labels stay literal in gnoweb'
+
+web_page "$views_page:program/1" >"$run_dir/page.html"
+grep -Fq "$views_page:room/1" "$run_dir/page.html"
+grep -Fq '<strong>1.75</strong>' "$run_dir/page.html"
+grep -Fq '<strong>5</strong>' "$run_dir/page.html"
+web_page "$views_page:room/1" >"$run_dir/page.html"
+grep -Fq '1.75 GNOT' "$run_dir/page.html"
+grep -Fq "$blue_address" "$run_dir/page.html"
+web_page "$views_page:receipt/4" >"$run_dir/page.html"
+grep -Fq '1.25 GNOT' "$run_dir/page.html"
+grep -Fq "$views_page:invoice/4" "$run_dir/page.html"
+web_page "$views_page:receipt/2" >"$run_dir/page.html"
+grep -Fq 'Receipt unavailable' "$run_dir/page.html"
+web_page "$views_page:program/invalid" >"$run_dir/page.html"
+grep -Fq 'Record unavailable' "$run_dir/page.html"
+if "$key" query -remote "$rpc" vm/qrender -data "$grant_views:program/999" >"$run_dir/query.log" 2>&1; then
+  printf '%s\n' 'Expected an unknown program read to be rejected' >&2
+  exit 1
+fi
+grep -Fq 'program not found' "$run_dir/query.log"
+printf '%s\n' 'PASS: native ledger presents GNOT, room navigation, and paid, unpaid, and missing records'
