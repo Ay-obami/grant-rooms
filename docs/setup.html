@@ -8,6 +8,9 @@
   <link rel="stylesheet" href="./brand.css">
   <link rel="stylesheet" href="./workspace.css">
   <script type="module" src="./workspace.mjs"></script>
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./product.css">
+  <script type="module" src="./theme.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -15,6 +18,7 @@
     <div class="container masthead-inner">
       <a class="wordmark" href="./" aria-label="Grant Rooms home"><span class="mark" aria-hidden="true"></span>Grant Rooms</a>
       <nav aria-label="Workspace">
+        <a href="./dashboard.html">Overview</a>
         <a href="./setup.html" aria-current="page">Funder setup</a>
         <a href="./payments.html">Invoices &amp; payments</a>
       </nav>
@@ -34,6 +38,7 @@
       </div>
       <p id="notice" class="notice" role="status"></p>
     </div>
+    <section class="workspace-panel" style="margin-bottom:1rem"><div class="panel-header"><div><h2>Program workspace</h2><p>Restore a confirmed program from Onyx or start a fresh draft. No wallet is needed to inspect it.</p></div><a href="./dashboard.html">View all records</a></div><form id="restore-program"><div class="input-grid"><label>Existing program ID<input name="program" inputmode="numeric" placeholder="1"></label></div><div class="panel-actions"><button class="button button-outline" type="submit">Restore program</button><button class="button button-outline" id="new-program" type="button">New program</button><label>Archived local draft<select id="archive-select"><option value="">Select a draft</option></select></label><button class="button button-outline" type="button" id="restore-archive">Restore draft</button></div></form></section>
     <form id="workspace-form" class="workspace-form">
       <section class="workspace-panel program-panel" aria-labelledby="program-title">
         <div class="panel-header"><h2 id="program-title">Program</h2><span id="program-state">Draft</span></div>
@@ -47,10 +52,10 @@
       <section class="workspace-panel" aria-labelledby="rooms-title">
         <div class="panel-header"><div><h2 id="rooms-title">Grant rooms</h2><p>Fund each room independently. Its manager can use the confirmed balance while other rooms await funds.</p></div></div>
         <div class="room-tools">
-          <label>Rooms to add<input id="room-count" type="number" min="1" max="20" step="1" value="2"></label>
+          <label>Rooms to add<input id="room-count" type="number" min="1" max="50" step="1" value="2"></label>
           <button type="button" class="button button-outline" id="add-count">Add from count</button>
           <button type="button" class="button button-outline" id="add-one">Add one room</button>
-          <button type="button" class="button button-outline" id="refresh">Refresh balances</button>
+          <button type="button" class="button button-outline" id="refresh">Refresh balances</button><button type="button" class="button button-outline" id="next-room">Review next room</button><button type="button" class="button button-outline" id="plan-deposits">Plan remaining deposits</button><button type="button" class="button button-outline" id="next-deposit">Review next deposit</button>
         </div>
         <div id="empty-rooms" class="empty-state">
           <strong>No rooms in this draft yet</strong>

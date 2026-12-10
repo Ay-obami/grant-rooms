@@ -1,0 +1,53 @@
+import {deployment} from './deployment.mjs'
+import {address, gnot, recordId, walletAccount, ledgerWeb, roomBalance} from './onyx-workspace.mjs'
+import {readProgram, readProgramRoomID, readRoom, readInvoice, scanRange, indexedRange, totals, csvCell} from './discovery.mjs'
+const $=id=>document.getElementById(id)
+const form=$('filter'), invoiceForm=$('invoice-filter')
+let busy=false, selected=[], roomSet=[], records=[], invoiceRecords=[]
+const message=text=>{$('notice').textContent=text}
+const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(className)n.className=className;return n}
+function link(text,href,primary=false){const a=el('a',text,'button '+(primary?'button-primary':'button-outline'));a.href=href;return a}
+function info(rows){const dl=el('dl');for(const [name,value] of rows){const div=el('div');div.append(el('dt',name),el('dd',value));dl.append(div)}return dl}
+function card(title,subtitle){const article=el('article',null,'record-card');article.append(el('h3',title),el('p',subtitle,'muted'));return article}
+const amount=value=>gnot(value)+' GNOT'
+function actions(...nodes){const div=el('div',null,'panel-actions');div.append(...nodes);return div}
+function roomCard(room){const article=card(room.name+' · #'+room.id,room.team+' · Program #'+room.programId)
+article.append(info([['Allocated',amount(room.allocated)],['Funded',amount(room.funded)],['Spent',amount(room.spent)],['Available',room.available==null?'Read unavailable':amount(room.available)],['Manager',room.manager],['Treasury',room.treasury]]))
+if(BigInt(room.untracked||0)>0n||BigInt(room.shortfall||0)>0n)article.append(el('p','Reconciliation alert: untracked '+amount(room.untracked||0)+', shortfall '+amount(room.shortfall||0),'notice'))
+article.append(actions(link('Room ledger',ledgerWeb+':room/'+room.id),link('Governance','./governance.html?room='+encodeURIComponent(room.id)),link('Invoice this room','./payments.html?role=vendor&room='+encodeURIComponent(room.id)+'&treasury='+encodeURIComponent(room.treasury),true)))
+return article}
+function programCard(program){const article=card(program.name+' · #'+program.id,program.template+' · '+program.roomCount+' rooms')
+article.append(info([['Owner',program.owner],['Program ID',program.id]]))
+const open=el('button','Open program','button button-primary');open.onclick=()=>run(()=>openProgram(program.id));article.append(actions(open,link('Public ledger',ledgerWeb+':program/'+program.id)));return article}
+function invoiceCard(invoice){const article=card('Invoice #'+invoice.id+' · '+invoice.reference,amount(invoice.amount))
+article.append(el('span',invoice.state,'badge '+invoice.state),info([['Vendor',invoice.recipient],['Room treasury',invoice.room]]))
+const room=roomSet.find(r=>r.treasury===invoice.room)
+const role=form.elements.role.value==='manager'&&room?'manager':form.elements.role.value==='vendor'?'vendor':'funder'
+article.append(actions(link('Open invoice','./payments.html?invoice='+encodeURIComponent(invoice.id)+'&role='+role+(room?'&room='+encodeURIComponent(room.id):''),true),link(invoice.state==='paid'?'Public receipt':'Public invoice',ledgerWeb+':'+(invoice.state==='paid'?'receipt':'invoice')+'/'+invoice.id)))
+return article}
+async function run(work){if(busy)return;busy=true;document.querySelectorAll('form button,#connect').forEach(n=>n.disabled=true);try{await work()}catch(e){message(e.message||'Lookup failed.')}finally{busy=false;document.querySelectorAll('form button,#connect').forEach(n=>n.disabled=false)}}
+async function withBalance(room){try{return {...room,...await roomBalance(room.id)}}catch{return {...room,available:null}}}
+function showRooms(rooms){roomSet=rooms;$('inbox-section').hidden=!rooms.length;$('invoices').replaceChildren();invoiceRecords=[];$('export-inbox').disabled=true;$('inbox-summary').textContent='Find invoices addressed to these room treasuries within the selected ID range.'}
+async function openProgram(id){message('Reading program and rooms from Onyx…');const p=await readProgram(recordId(id));const count=BigInt(p.roomCount);const limit=Number(count>50n?50n:count);const rooms=[];let failed=0
+for(let i=1;i<=limit;i+=5){const batch=await Promise.allSettled(Array.from({length:Math.min(5,limit-i+1)},(_,j)=>readProgramRoomID(p.id,String(i+j)).then(readRoom).then(withBalance)));for(const r of batch){if(r.status==='fulfilled')rooms.push(r.value);else failed++}}
+$('program-view').hidden=false;$('program-title').textContent=p.name+' · #'+p.id;$('program-owner').textContent=p.owner;$('manage-program').href='./setup.html?program='+encodeURIComponent(p.id);$('native-program').href=ledgerWeb+':program/'+p.id
+const values=totals(rooms);$('metrics').replaceChildren(...Object.entries(values).map(([name,value])=>{const div=el('div',null,'metric');div.append(el('p',name[0].toUpperCase()+name.slice(1)),el('strong',gnot(value)),el('p','test GNOT'));return div}))
+const incomplete=failed>0||count>BigInt(limit)||rooms.some(r=>r.available==null);$('program-note').textContent=incomplete?'Partial totals only: '+rooms.length+' of '+count+' rooms loaded; unavailable balances are excluded. Consult the native ledger for complete records.':'Totals include all '+count+' rooms in this program.'
+$('program-rooms').replaceChildren(...rooms.map(roomCard));showRooms(rooms);message('Program loaded from Onyx.');$('program-view').scrollIntoView({block:'start'})
+}
+async function find(){const role=form.elements.role.value;const owner=form.elements.owner.value.trim();const who=owner?address(owner):'';if(role!=='public'&&!who)throw new Error('Enter a wallet address or choose Public observer.')
+const start=recordId(form.elements.start.value);const count=Number(form.elements.count.value);message('Reading the selected ID range from Onyx…');$('program-view').hidden=true;showRooms([])
+const reader=role==='manager'?readRoom:role==='vendor'?readInvoice:readProgram
+const scan=deployment.indexedDiscovery&&role!=='public'?await indexedRange(role,who,start,count):await scanRange(reader,start,count);selected=scan.records.filter(r=>role==='public'||(role==='manager'?r.manager===who:role==='vendor'?r.issuer===who:r.owner===who))
+if(role==='manager'){selected=await Promise.all(selected.map(withBalance));showRooms(selected)}
+records=selected;$('results-title').textContent=role==='manager'?'Assigned grant rooms':role==='vendor'?'Issued invoices':'Grant programs';$('results-summary').textContent=selected.length+' matching records · '+(scan.indexed?'Index positions ':'IDs ')+scan.first+'–'+scan.last+' · '+scan.unavailable.length+' unavailable reads. '+(scan.indexed?'Index contains historical memberships; results are checked against current roles.':'This is not a complete history.')
+$('results').replaceChildren(...selected.map(role==='manager'?roomCard:role==='vendor'?invoiceCard:programCard));if(!selected.length)$('results').append(el('p','No matching records in this lookup. Try another range or a known program ID.','empty-state'));$('export').disabled=!selected.length;message('Lookup finished. Use the next range to continue.')
+}
+async function invoices(){if(!roomSet.length)return;message('Reading invoices from Onyx…');const scan=await scanRange(readInvoice,recordId(invoiceForm.elements.start.value),20);const addresses=new Set(roomSet.map(r=>r.treasury));invoiceRecords=scan.records.filter(i=>addresses.has(i.room));$('invoices').replaceChildren(...invoiceRecords.map(invoiceCard));if(!invoiceRecords.length)$('invoices').append(el('p','No matching invoices in this range.','empty-state'));$('inbox-summary').textContent=invoiceRecords.length+' matching invoices · IDs '+scan.first+'–'+scan.last+' · '+scan.unavailable.length+' unavailable reads. Results are bounded, not complete.';$('export-inbox').disabled=!invoiceRecords.length;message('Invoice lookup finished.')}
+function download(data,name){if(!data.length)return;const keys=[...new Set(data.flatMap(x=>Object.keys(x)))];const csv=[keys.map(csvCell).join(','),...data.map(x=>keys.map(k=>csvCell(x[k])).join(','))].join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+form.onsubmit=e=>{e.preventDefault();run(find)};$('next').onclick=()=>{form.elements.start.value=String(BigInt(recordId(form.elements.start.value))+BigInt(form.elements.count.value));run(find)}
+$('program-lookup').onsubmit=e=>{e.preventDefault();run(()=>openProgram(e.currentTarget.elements.program.value))}
+invoiceForm.onsubmit=e=>{e.preventDefault();run(invoices)};$('next-invoices').onclick=()=>{invoiceForm.elements.start.value=String(BigInt(recordId(invoiceForm.elements.start.value))+20n);run(invoices)}
+$('connect').onclick=()=>run(async()=>{if(!window.adena)throw new Error('Adena is unavailable. Enter your public address instead.');const r=await window.adena.AddEstablish('Grant Rooms');if(r?.code!==0)throw new Error(r?.message||'Wallet connection declined.');form.elements.owner.value=await walletAccount();message('Connected to Onyx. Choose your role and find records.')})
+$('export').onclick=()=>download(records,'grant-rooms-records.csv');$('export-inbox').onclick=()=>download(invoiceRecords,'grant-rooms-invoices.csv')
+const params=new URLSearchParams(location.search);if(params.has('program'))run(()=>openProgram(params.get('program')))

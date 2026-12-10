@@ -1,0 +1,83 @@
+:root {
+  --surface:#fff; --canvas:#f5f5fb; --subtle:#eeedf8; --control:#f8f7fc;
+  --border:#d7d4e5; --positive:#16734d; --positive-bg:#e1f5eb;
+  --warning:#805014; --warning-bg:#fff0d4; --danger:#a62b4b; --danger-bg:#fce9ee;
+  --focus:#7363f1;
+}
+:root[data-theme="dark"] {
+  --ink:#f0effa; --muted:#b5b4ca; --brand:#b4a8ff; --brand-dark:#d1caff;
+  --paper:#151524; --line:#393950; --surface:#1d1d30; --canvas:#111121;
+  --subtle:#27273e; --control:#242439; --border:#4d4c66;
+  --positive:#a2e6c0; --positive-bg:#203a32; --warning:#f1d099; --warning-bg:#41321d;
+  --danger:#ffafc3; --danger-bg:#432736; --focus:#b4a8ff;
+}
+.mark,.preview-brand .mark { background: url('./assets/logo.svg') center/contain no-repeat; border-radius: 0; }
+.mark::before,.preview-brand .mark::before { content:none; }
+.mark { width:2rem; }
+.logo,.wordmark { letter-spacing:-.045em; }
+.theme-control { display:inline-flex; align-items:center; gap:.35rem; flex:none; font-size:.74rem; font-weight:700; color:var(--muted); }
+.theme-control select { width:auto; min-height:2.55rem; padding:.42rem .55rem; font:inherit; border:1px solid var(--border); border-radius:.55rem; background:var(--surface); color:var(--ink); cursor:pointer; }
+.masthead-inner,.nav-inner { flex-wrap:wrap; }
+.masthead nav,.navigation nav { flex-wrap:wrap; }
+:focus-visible { outline-color:var(--focus); }
+body { background:var(--canvas); }
+.workspace-panel,.room-card,dialog { background:var(--surface); color:var(--ink); }
+.workspace-panel,.room-card { border-color:var(--line); }
+input,select { background:var(--surface); color:var(--ink); border-color:var(--border); }
+input:disabled,select:disabled { background:var(--subtle); color:var(--muted); }
+.button-primary,.primary,.role-controls [aria-pressed="true"] { background:#5443d5; border-color:#5443d5; color:white; }
+.button-primary:hover:not(:disabled),.primary:hover,.role-controls [aria-pressed="true"]:hover:not(:disabled) { background:#4332ba; border-color:#4332ba; }
+.button-outline,.secondary,.nav-action,.demo-link { color:var(--brand); background:var(--control); border-color:var(--border); }
+.button-outline:hover:not(:disabled),.secondary:hover,.nav-action:hover,.demo-link:hover { background:var(--subtle); }
+.masthead nav a[aria-current="page"] { background:var(--subtle); color:var(--brand); }
+.room-balances div,.pending code,.empty-state { background:var(--subtle); border-color:var(--border); color:var(--ink); }
+.empty-state strong { color:var(--ink); }
+.room-balances div:last-child { background:var(--positive-bg); color:var(--positive); }
+.panel-header > span { background:var(--subtle); color:var(--muted); }
+.panel-header > [data-tone="positive"] { background:var(--positive-bg); color:var(--positive); }
+.panel-header > [data-tone="pending"] { background:var(--warning-bg); color:var(--warning); }
+.panel-header > [data-tone="negative"] { background:var(--danger-bg); color:var(--danger); }
+.notice,#pending-notice:not(:empty),#action-notice:not(:empty),#receipt-note:not(:empty) { background:var(--subtle); border-color:var(--border); color:var(--ink); overflow-wrap:anywhere; }
+:root[data-theme="dark"] .navigation,:root[data-theme="dark"] .masthead,:root[data-theme="dark"] .section,:root[data-theme="dark"] footer { background:var(--paper); border-color:var(--line); }
+:root[data-theme="dark"] .hero { background:radial-gradient(ellipse at 75% 20%, #302655 0%,transparent 65%),#151525; }
+:root[data-theme="dark"] .eyebrow { color:var(--brand); }
+:root[data-theme="dark"] .workspace-heading .eyebrow { color:#d0c2ff; }
+:root[data-theme="dark"] .section article,:root[data-theme="dark"] .section details,:root[data-theme="dark"] .section .card-copy,:root[data-theme="dark"] .section .evidence-links a { background:var(--surface); color:var(--ink); border-color:var(--line); }
+:root[data-theme="dark"] .section p,:root[data-theme="dark"] .section small { color:var(--muted); }
+:root[data-theme="dark"] .skip,:root[data-theme="dark"] .skip-link { background:var(--surface); color:var(--ink); }
+:root[data-theme="dark"] .term-list > div,:root[data-theme="dark"] dialog dd { color:var(--ink); border-color:var(--line); }
+:root[data-theme="dark"] .receipt-card,:root[data-theme="dark"] .role-panel { border-color:var(--line); }
+button,a,input,select { touch-action:manipulation; }
+button,.button { min-height:44px; }
+input,select { min-height:44px; }
+code,dd,.address { overflow-wrap:anywhere; word-break:break-word; }
+dialog { max-width:min(35rem,calc(100% - 1.5rem)); max-height:calc(100dvh - 2rem); overflow:auto; }
+@media(max-width:760px) {
+  .container,.wrap { width:calc(100% - 2rem); }
+  .masthead-inner,.nav-inner { gap:.4rem .65rem; padding-block:.7rem; }
+  .masthead nav,.navigation nav { order:3; width:100%; gap:.2rem; overflow-x:auto; flex-wrap:nowrap; padding-bottom:.15rem; }
+  .masthead nav a,.navigation nav a { flex:none; padding:.65rem .55rem; min-height:44px; }
+  .theme-control { margin-left:auto; }
+  .theme-control span { display:none; }
+  .nav-action,.demo-link { display:none; }
+  .workspace-heading { grid-template-columns:minmax(0,1fr); }
+  .workspace-form,.payment-grid,.payment-grid:has(#vendor-view:not([hidden])),.payment-grid:has(#funder-view:not([hidden])) { grid-template-columns:minmax(0,1fr); }
+  .workspace-tools { justify-items:start; }
+  .input-grid { grid-template-columns:minmax(0,1fr); }
+  .role-controls { display:flex; flex-wrap:wrap; gap:.35rem; }
+  .role-controls button { flex:1 1 auto; }
+  input,select { font-size:16px; }
+  .room-balances dd { font-size:.9rem; }
+  .room-balances div { padding:.45rem; }
+  .hero-grid { padding-block:2.5rem; }
+  h1 { overflow-wrap:anywhere; }
+}
+@media(max-width:380px) {
+  .container,.wrap { width:calc(100% - 1.25rem); }
+  .room-tools .button,.panel-actions .button { flex:1 1 auto; }
+  .room-balances { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .room-balances div:last-child { grid-column:1/-1; }
+  .budgets { font-size:.68rem; }
+  .budgets :is(th,td) { padding:.45rem .1rem; }
+}
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; transition:none!important; animation:none!important; } }
