@@ -1,5 +1,5 @@
-import { address, chainId, cliCommand, gnot, label, micro, realm, recordId, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, web } from './onyx-workspace.mjs'
-import { readInvoice, readRoom, readSettlement, settlementTransaction, vendor, vendorWeb } from './onyx-payments.mjs'
+import { address, chainId, cliCommand, gnot, label, micro, realm, recordId, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
+import { readInvoice, readRoom, readSettlement, settlementTransaction, vendor } from './onyx-payments.mjs'
 
 const $ = id => document.getElementById(id)
 const key = 'grant-rooms/onyx-1/payments-v1'
@@ -70,7 +70,7 @@ function renderInvoice() {
       ['Room available', gnot(balance.available) + ' test GNOT'])
   }
   terms($('invoice-terms'), fields)
-  link($('native-invoice'), vendorWeb + ':invoice/' + invoice.id)
+  link($('native-invoice'), ledgerWeb + ':invoice/' + invoice.id)
   link($('share-invoice'), url(invoice.id, room?.id || draft.room))
   const manager = draft.role === 'manager'
   const matches = room?.treasury === invoice.room
@@ -86,7 +86,7 @@ function renderInvoice() {
       ['Verified paying room', receipt.room], ['Recipient', receipt.recipient],
       ['Settled amount', gnot(receipt.amount) + ' test GNOT'], ['Confirmed block', receipt.height],
     ])
-    link($('native-receipt'), vendorWeb + ':receipt/' + receipt.id)
+    link($('native-receipt'), ledgerWeb + ':receipt/' + receipt.id)
     link($('settlement-tx'), hash && txURL(hash))
     $('receipt-note').textContent = current.receiptError || ''
   }
@@ -242,7 +242,7 @@ $('program-lookup').onsubmit = event => {
   event.preventDefault()
   try {
     const id = recordId(event.currentTarget.elements.program.value)
-    link($('tracked-program'), web + ':program/' + id)
+    link($('tracked-program'), ledgerWeb + ':program/' + id)
   } catch (error) { notice(error.message) }
 }
 $('connect-payment').onclick = () => run(async () => {

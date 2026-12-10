@@ -1,7 +1,6 @@
-import { messageCall, query, readStruct, realm, recordId, rpc, txURL, web } from './onyx-workspace.mjs'
+import { messageCall, query, readStruct, realm, recordId, rpc, txURL } from './onyx-workspace.mjs'
 
 export const vendor = realm.replace(/grantrooms$/, 'grantvendor')
-export const vendorWeb = web.replace(/grantrooms$/, 'grantvendor')
 const num = name => [name, 'number']
 const str = name => [name, 'text']
 
