@@ -1,8 +1,9 @@
+import {deployment} from './deployment.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, realm, recordId, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
 import { readInvoice, readRoom, readSettlement, settlementTransaction, vendor } from './onyx-payments.mjs'
 
 const $ = id => document.getElementById(id)
-const key = 'grant-rooms/onyx-1/payments-v1'
+const key = deployment.version==='onyx-v1'?'grant-rooms/onyx-1/payments-v1':'grant-rooms/'+deployment.version+'/payments'
 const query = new URLSearchParams(location.search)
 const roles = ['vendor', 'manager', 'funder']
 const vendorForm = $('vendor-form')
@@ -31,7 +32,7 @@ function notice(message, action = false) {
 
 function url(id, room) {
   const params = new URLSearchParams({ invoice: id })
-  if (room) params.set('room', room)
+  if (room) {params.set('room', room);params.set('role','manager')}
   return './payments.html?' + params
 }
 
@@ -75,6 +76,8 @@ function renderInvoice() {
   const manager = draft.role === 'manager'
   const matches = room?.treasury === invoice.room
   const sufficient = balance && BigInt(balance.available) >= BigInt(invoice.amount)
+  $('review-void').hidden = draft.role!=='vendor' || invoice.state!=='open'
+  $('review-void').disabled = busy || !ready || Boolean(draft.action)
   $('review-payment').hidden = !manager || invoice.state !== 'open'
   $('review-payment').disabled = busy || !ready || Boolean(draft.action) || !matches || !sufficient
   $('manager-note').textContent = !manager || invoice.state !== 'open' ? '' :
@@ -121,9 +124,9 @@ function render() {
   if (draft.action) {
     $('payment-command').textContent = cliCommand(draft.action)
     $('payment-hash').value = draft.action.hash || ''
-    $('payment-hash').disabled = busy || Boolean(draft.action.walletHash)
+    $('payment-hash').disabled = busy
     $('verify-payment').disabled = busy
-    $('clear-payment').disabled = busy || Boolean(draft.action.hash)
+    $('clear-payment').disabled = busy
   }
   renderInvoice()
 }
@@ -168,20 +171,22 @@ function openReview(action, details) {
   $('payment-review').showModal()
 }
 
-function issueReview(event) {
+async function issueReview(event) {
   event.preventDefault()
-  try {
-    if (busy || draft.action) return
-    const { issuer, treasury, amount, reference } = draft.vendor
+  if (busy || draft.action) return
+  await run(async () => {
+    const { issuer, treasury, amount, reference, grantRoom } = draft.vendor
     const owner = address((issuer || '').trim())
-    const room = address((treasury || '').trim())
+    const canonical=await readRoom(recordId(grantRoom||''))
+    const room=address(canonical.treasury)
+    if(treasury?.trim() && address(treasury.trim())!==room)throw new Error('Treasury does not match the registered grant room.')
     const price = micro(amount || '')
     const ref = label(reference || '', 'Invoice reference')
     openReview({ func: 'IssueInvoice', pkg: vendor, title: 'Issue invoice · ' + ref,
       args: [room, price, ref], owner, send: '' }, [
-      ['Reference', ref], ['Vendor recipient', owner], ['Authorized room', room], ['Amount', gnot(price) + ' test GNOT'],
+      ['Reference', ref], ['Vendor recipient', owner], ['Registered room', canonical.name+' · #'+canonical.id], ['Authorized room', room], ['Amount', gnot(price) + ' test GNOT'],
     ])
-  } catch (error) { notice(error.message) }
+  })
 }
 
 async function paymentReview() {
@@ -200,6 +205,12 @@ async function paymentReview() {
   })
 }
 
+$('review-void').onclick = () => run(async () => {
+  await inspect()
+  const invoice=current.invoice
+  if(invoice.state!=='open')throw new Error('Only an open invoice can be voided.')
+  openReview({func:'VoidInvoice',pkg:vendor,title:'Void invoice #'+invoice.id,args:[invoice.id],owner:invoice.issuer,send:''},[['Invoice',invoice.reference],['Action','Permanently void this unpaid invoice']])
+})
 function stage(action) {
   const stored = saved()
   if (stored?.action || draft.action) throw new Error('A saved action is pending. Verify it before sending another.')
@@ -216,7 +227,7 @@ async function verify(hash) {
   if (draft.used.includes(hash)) throw new Error('This transaction was already recorded in this workspace.')
   const result = await verifyAction(hash, action)
   change(next => {
-    const invoice = action.func === 'IssueInvoice' ? result.id : action.args[1]
+    const invoice = action.func === 'IssueInvoice' ? result.id : action.func==='VoidInvoice'?action.args[0]:action.args[1]
     next.last = { title: action.title, hash, invoice, status: result.failed ? 'Rejected on Onyx' : 'Confirmed on Onyx' }
     next.action = null
     next.used.push(hash)
@@ -289,11 +300,12 @@ $('payment-hash').onchange = () => {
   const value = $('payment-hash').value.trim()
   try {
     change(next => { next.action.hash = value ? txHash(value) : '' })
-    $('clear-payment').disabled = Boolean(draft.action.hash)
+    $('clear-payment').disabled = busy
   } catch { /* Verification reports invalid hashes explicitly. */ }
 }
 $('clear-payment').onclick = () => {
-  if (busy || draft.action.hash) return
+  if (busy || !draft.action) return
+  if (!confirm('Check wallet activity and the public invoice first. A transaction may already have been included. Clear only the local pending record?')) return
   change(next => { next.action = null })
   notice('Action cleared. Your inputs are saved.')
   render()
@@ -312,6 +324,7 @@ try {
     draft.room = query.get('room') || ''
     draft.role = roles.includes(query.get('role')) ? query.get('role') : 'funder'
   }
+  if(!draft.action && query.has('treasury')) { try { const treasury=address(query.get('treasury'));draft.role='vendor';draft.vendor={...draft.vendor,treasury,grantRoom:query.has('room')?recordId(query.get('room')):''} } catch(error) { notice(error.message) } }
   change(() => {})
 } catch {
   ready = false

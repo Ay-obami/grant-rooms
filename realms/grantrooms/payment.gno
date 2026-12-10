@@ -20,6 +20,7 @@ func PayInvoice(cur realm, roomID int64, invoiceID int64) {
 	if len(unsafe.OriginSend()) != 0 {
 		panic("invoice payment does not accept attached funds")
 	}
+	assertRoomActive(roomID)
 	invoice := grantvendor.ReadPayableInvoice(invoiceID)
 	payer := cur.Sub(roomSubpath(roomID))
 	if payer.Address() != room.Treasury || invoice.Room != payer.Address() {
@@ -32,6 +33,7 @@ func PayInvoice(cur realm, roomID int64, invoiceID int64) {
 		panic("insufficient available room funds")
 	}
 
+	checkInvoiceApproval(room, invoiceID, invoice.Amount)
 	grantvendor.BeginSettlement(cross(payer), invoiceID)
 	coins := chain.NewCoins(chain.NewCoin(invoice.Denom, invoice.Amount))
 	banker.NewBanker(banker.BankerTypeRealmSend, payer).SendCoins(payer.Address(), invoice.Recipient, coins)

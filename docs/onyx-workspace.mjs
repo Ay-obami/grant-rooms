@@ -1,7 +1,5 @@
-export const chainId = 'onyx-1'
-export const rpc = 'https://rpc.onyx.testnets.gno.land:443'
-export const realm = 'gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantrooms'
-export const ledgerWeb = 'https://onyx.testnets.gno.land/' + realm.slice('gno.land/'.length).replace(/grantrooms$/, 'grantviews')
+import {deployment} from './deployment.mjs'
+export const {chainId,rpc,realm,ledgerWeb} = deployment
 const maxInt = 9223372036854775807n
 const bech32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 const text = new TextDecoder('utf-8', { fatal: true })
@@ -108,7 +106,7 @@ export function matchedReceipt(result, action) {
   const receipt = result.tx_result?.ResponseBase
   if (!receipt || !/^[1-9]\d*$/.test(result.height)) throw new Error('Onyx has not confirmed this action yet.')
   if (receipt.Error !== null) return { failed: true }
-  if (action.func === 'PayInvoice') return { failed: false }
+  if (['PayInvoice','VoidInvoice','FreezeRoom','UnfreezeRoom','ProposeManager','CancelManagerProposal','AcceptManager','ProposeProgramOwner','CancelProgramOwnerProposal','AcceptProgramOwner','SetApprovalThreshold','ApproveInvoice','RevokeInvoiceApproval','RequestRoomClose','ApproveRoomClose','CancelRoomClose','CloseRoom','SweepClosedRoom'].includes(action.func)) return { failed: false }
   const output = text.decode(bytes(receipt.Data || ''))
   const match = /^\((\d+) int64\)/.exec(output)
   if (!match) throw new Error('The confirmed transaction did not return the expected record or balance.')
@@ -129,10 +127,19 @@ export async function query(url) {
   return body.result
 }
 
-export async function verifyAction(hash, action) {
-  const result = await query(txURL(hash))
-  if (result.hash !== hash) throw new Error('Onyx returned a different transaction hash.')
-  return matchedReceipt(result, action)
+export async function verifyAction(hash, action, attempts=4) {
+  let last
+  for(let i=0;i<attempts;i++){
+    let result
+    try { result=await query(txURL(hash)) } catch(error) {
+      last=error
+      if(i+1<attempts)await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**i,4000)))
+      continue
+    }
+    if(result.hash!==hash)throw new Error('Onyx returned a different transaction hash.')
+    return matchedReceipt(result,action)
+  }
+  throw new Error('Confirmation not available yet. Keep the hash and retry verification; do not submit again.',{cause:last})
 }
 
 export function recordId(input) {

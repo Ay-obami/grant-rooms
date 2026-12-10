@@ -1,6 +1,8 @@
+import {deployment} from './deployment.mjs'
+import {readProgram, readProgramRoomID, readRoom, amountInput} from './discovery.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
 
-const storageKey = 'grant-rooms/onyx-1/funder-v1'
+const storageKey = deployment.version==='onyx-v1'?'grant-rooms/onyx-1/funder-v1':'grant-rooms/'+deployment.version+'/funder'
 const $ = id => document.getElementById(id)
 const form = $('workspace-form')
 const templates = ['ecosystem', 'foundation', 'campus', 'custom']
@@ -72,6 +74,7 @@ function renderRoom(room, index, locked) {
       edit(() => { draft.rooms[index][field.name] = field.value })
       if (field.name === 'allocation') card.querySelector('.planned').textContent = planned(field.value)
       if (field.name === 'name') card.querySelector('h3').textContent = field.value || 'Room ' + (index + 1)
+      if(field.name==='deposit')$('next-deposit').disabled=!draft.rooms.some(r=>r.id&&r.deposit&&BigInt(r.funded||0)<BigInt(micro(r.allocation)))
     })
   }
   const action = card.querySelector('.room-action')
@@ -92,6 +95,12 @@ function render() {
     form.elements[name].disabled = locked || Boolean(draft.programId)
   }
   $('connect').disabled = locked
+  $('new-program').disabled = locked
+  $('next-room').disabled=locked||!draft.programId||!draft.rooms.some(room=>!room.id)
+  $('plan-deposits').disabled=locked||!draft.rooms.some(room=>room.id&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
+  $('next-deposit').disabled=locked||!draft.rooms.some(room=>room.id&&room.deposit&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
+  renderArchives()
+  for (const node of $('restore-program').elements) node.disabled = locked
   $('program-action').hidden = Boolean(draft.programId)
   $('program-action').disabled = locked
   $('program-state').dataset.tone = draft.programId ? 'positive' : 'neutral'
@@ -107,9 +116,9 @@ function render() {
     $('pending-label').textContent = pending.title
     $('pending-command').textContent = cliCommand(pending)
     $('pending-hash').value = pending.hash || ''
-    $('pending-hash').disabled = busy || Boolean(pending.walletHash)
+    $('pending-hash').disabled = busy
     $('verify').disabled = busy
-    $('clear-pending').disabled = busy || Boolean(pending.hash)
+    $('clear-pending').disabled = busy
     link($('pending-link'), pending.hash && txURL(pending.hash))
   }
 }
@@ -180,7 +189,7 @@ async function verify(hash) {
   const result = await verifyAction(hash, pending)
   if (result.failed) {
     change(() => { draft.pending = null })
-    say('Onyx included the transaction but rejected the action. Draft inputs are saved.')
+    say('Onyx included the transaction but rejected the action. Draft inputs are saved; fees may have been charged.')
     return
   }
   if (pending.func === 'AddRoom' && draft.rooms.some(room => room.id === result.id)) {
@@ -216,6 +225,56 @@ async function refresh(rooms = draft.rooms.filter(room => room.id)) {
   }
 }
 
+function renderArchives(){
+ const select=$('archive-select')
+ if(!select)return
+ const prior=select.value
+ const options=[new Option('Select a draft','')]
+ try{
+  const keys=Object.keys(localStorage).filter(k=>k.startsWith(storageKey+'/archive/')).sort().reverse().slice(0,50)
+  for(const k of keys){try{const item=JSON.parse(localStorage.getItem(k));if(!item.pending)options.push(new Option((item.programName||'Untitled draft')+(item.programId?' · #'+item.programId:''),k))}catch{}}
+ }catch{}
+ select.replaceChildren(...options)
+ if(options.some(o=>o.value===prior))select.value=prior
+}
+$('restore-archive').onclick=()=>process(async()=>{
+ const k=$('archive-select').value
+ if(!k||!k.startsWith(storageKey+'/archive/'))throw new Error('Select an archived draft.')
+ const archived=JSON.parse(localStorage.getItem(k)||'null')
+ if(!archived||archived.pending)throw new Error('Archived draft is unavailable or has an unresolved action.')
+ if(!archiveDraft())return
+ change(()=>{draft=archived})
+ if(draft.programId)await refresh()
+ history.replaceState(null,'',location.pathname)
+ say('Archived draft restored. Refresh and verify committed state before funding.')
+})
+$('next-room').onclick=()=>{const i=draft.rooms.findIndex(r=>!r.id);if(i>=0)review('AddRoom',i)}
+$('plan-deposits').onclick=()=>{if(!confirm('Fill the remaining planned allocation for each existing room. This does not transfer funds; every deposit requires review and signature.'))return;edit(()=>{for(const room of draft.rooms)if(room.id){const remain=BigInt(micro(room.allocation))-BigInt(room.funded||0);room.deposit=remain>0n?amountInput(remain.toString()):''}});render();say('Deposits planned. Review and sign each one individually.')}
+$('next-deposit').onclick=()=>{const i=draft.rooms.findIndex(r=>r.id&&r.deposit&&BigInt(r.funded||0)<BigInt(micro(r.allocation)));if(i>=0)review('FundRoom',i)}
+function archiveDraft() {
+  if (draft.pending) throw new Error('Resolve the pending transaction before switching programs.')
+  if (draft.programId || draft.programName || draft.rooms.length) {
+    if (!confirm('Switch workspace? Confirmed records remain on-chain. Current draft inputs will be archived locally.')) return false
+    localStorage.setItem(storageKey+'/archive/'+Date.now()+'-'+crypto.randomUUID(), JSON.stringify(draft))
+  }
+  return true
+}
+async function restoreProgram(id) {
+  if (!archiveDraft()) return
+  const program=await readProgram(id)
+  const count=BigInt(program.roomCount)
+  if (count>50n) throw new Error('This program has more than 50 rooms. Use the public ledger to inspect it; the setup editor supports restoring up to 50.')
+  const rooms=[]
+  for(let i=1;i<=Number(count);i+=5) {
+    const batch=await Promise.all(Array.from({length:Math.min(5,Number(count)-i+1)},(_,j)=>readProgramRoomID(program.id,String(i+j)).then(readRoom).then(async room=>({...room,...await roomBalance(room.id)}))))
+    for(const room of batch) rooms.push({id:room.id,name:room.name,team:room.team,manager:room.manager,treasury:room.treasury,allocation:amountInput(room.allocated),funded:room.funded,available:room.available,deposit:''})
+  }
+  change(()=>{draft={...blank(),programId:program.id,programName:program.name,owner:program.owner,template:program.template,rooms}})
+  history.replaceState(null,'',location.pathname)
+  say('Program restored from Onyx. Only its owner can sign new funding or room actions.')
+}
+$('restore-program').onsubmit=e=>{e.preventDefault();const id=e.currentTarget.elements.program.value;process(()=>restoreProgram(id))}
+$('new-program').onclick=()=>process(async()=>{if(archiveDraft()){change(()=>{draft=blank()});history.replaceState(null,'',location.pathname);say('New program draft ready.')}})
 async function process(fn) {
   if (busy || !ready) return
   busy = true
@@ -228,8 +287,8 @@ for (const name of ['programName', 'template', 'owner']) {
   form.elements[name].addEventListener('input', event => edit(() => { draft[name] = event.target.value }))
 }
 function addRooms(count) {
-  if (!Number.isInteger(count) || count < 1 || draft.rooms.length + count > 20) {
-    say('Choose a positive room count. This workspace can track up to 20 rooms.')
+  if (!Number.isInteger(count) || count < 1 || draft.rooms.length + count > 50) {
+    say('Choose a positive room count. This workspace can track up to 50 rooms.')
     return
   }
   edit(() => {
@@ -276,7 +335,7 @@ $('pending-hash').addEventListener('change', () => {
   try {
     const value = $('pending-hash').value.trim()
     change(() => { draft.pending.hash = value ? txHash(value) : '' })
-    $('clear-pending').disabled = Boolean(draft.pending.hash)
+    $('clear-pending').disabled = busy
     link($('pending-link'), draft.pending.hash && txURL(draft.pending.hash))
   } catch { /* Verification reports invalid hashes explicitly. */ }
 })
@@ -289,7 +348,8 @@ $('verify').onclick = () => {
   })
 }
 $('clear-pending').onclick = () => {
-  if (draft.pending.hash) return
+  if (busy || !draft.pending) return
+  if (!confirm('Only clear after checking wallet activity and the public ledger. A transaction may have already been included. Do not blindly resubmit. Clear the local pending record?')) return
   edit(() => { draft.pending = null })
   say('Action cleared. Draft inputs are saved.')
   render()
@@ -311,5 +371,8 @@ try {
   say('Browser storage is unavailable or unreadable. Enable site storage before using this workspace.')
 }
 render()
+const params=new URLSearchParams(location.search)
 if (ready && draft.pending?.hash) process(() => verify(draft.pending.hash))
+else if (ready && params.has('program') && params.get('program')!==draft.programId) process(()=>restoreProgram(params.get('program')))
+else if (ready && params.has('new') && (draft.programId || draft.programName || draft.rooms.length)) $('new-program').click()
 else if (ready && draft.rooms.some(room => room.id)) process(() => refresh())

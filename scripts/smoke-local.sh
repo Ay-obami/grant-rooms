@@ -423,3 +423,66 @@ if "$key" query -remote "$rpc" vm/qrender -data "$grant_views:program/999" >"$ru
 fi
 grep -Fq 'program not found' "$run_dir/query.log"
 printf '%s\n' 'PASS: native ledger presents GNOT, room navigation, and paid, unpaid, and missing records'
+
+# Candidate V2 governance and financial lifecycle.
+test "$(evaluate "OwnerProgramCount(\"$payee\")")" != '(0 int64)'
+test "$(evaluate "ManagerRoomCount(\"$blue_manager\")")" != '(0 int64)'
+test "$(invoice_value "RoomInvoiceCount(\"$blue_address\")")" != '(0 int64)'
+call "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 100000 -args 'LIFECYCLE-01' payee
+lifecycle_invoice="$(invoice_value 'InvoiceCount()' | sed -n 's/^(\([0-9]*\) int64)$/\1/p')"
+test -n "$lifecycle_invoice"
+expect_rejected 'duplicate vendor invoice reference' "$grant_vendor" -func IssueInvoice -args "$blue_address" -args 100000 -args 'LIFECYCLE-01' payee
+expect_rejected 'program owner required' "$grant_rooms" -func FreezeRoom -args 1 red
+call "$grant_rooms" -func SetApprovalThreshold -args 1 -args 100000 payee
+expect_rejected 'funder invoice approval required' "$grant_rooms" -func PayInvoice -args 1 -args "$lifecycle_invoice" blue
+call "$grant_rooms" -func ApproveInvoice -args 1 -args "$lifecycle_invoice" payee
+call "$grant_rooms" -func ProposeManager -args 1 -args "$red_manager" payee
+expect_rejected 'room is frozen' "$grant_rooms" -func PayInvoice -args 1 -args "$lifecycle_invoice" blue
+expect_rejected 'proposed manager required' "$grant_rooms" -func AcceptManager -args 1 blue
+call "$grant_rooms" -func AcceptManager -args 1 red
+call "$grant_rooms" -func UnfreezeRoom -args 1 payee
+expect_rejected 'assigned room manager required' "$grant_rooms" -func PayInvoice -args 1 -args "$lifecycle_invoice" blue
+expect_rejected 'funder invoice approval required' "$grant_rooms" -func PayInvoice -args 1 -args "$lifecycle_invoice" red
+call "$grant_rooms" -func ApproveInvoice -args 1 -args "$lifecycle_invoice" payee
+call "$grant_rooms" -func PayInvoice -args 1 -args "$lifecycle_invoice" red
+test "$(invoice_value "ReadInvoice($lifecycle_invoice).State")" = '("paid" string)'
+call "$grant_rooms" -func RequestRoomClose -args 1 payee
+expect_rejected 'closure notice period has not elapsed' "$grant_rooms" -func CloseRoom -args 1 payee
+expect_rejected 'assigned room manager required' "$grant_rooms" -func ApproveRoomClose -args 1 blue
+call "$grant_rooms" -func ApproveRoomClose -args 1 red
+native_before="$(bank_balance "$blue_address")"
+red_before="$(bank_balance "$red_address")"
+test "$native_before" -gt 0
+call "$grant_rooms" -func CloseRoom -args 1 payee
+test "$(evaluate 'ReadRoomLifecycle(1).Closed')" = '(true bool)'
+test "$(evaluate 'ReadRoomBalance(1).Native')" = '(0 int64)'
+test "$(evaluate 'ReadRoomBalance(1).Available')" = '(0 int64)'
+test "$(bank_balance "$red_address")" = "$red_before"
+expect_rejected 'room is closed' "$grant_rooms" -func PayInvoice -args 1 -args "$lifecycle_invoice" red
+expect_rejected 'room is closed' "$grant_rooms" -func FundRoom -args 1 -send 1ugnot payee
+call "$grant_rooms" -func ProposeProgramOwner -args 1 -args "$blue_manager" payee
+expect_rejected 'proposed program owner required' "$grant_rooms" -func AcceptProgramOwner -args 1 red
+call "$grant_rooms" -func AcceptProgramOwner -args 1 blue
+test "$(evaluate 'ReadProgram(1).Owner')" = "(\"$blue_manager\" .uverse.address)"
+expect_rejected 'program owner required' "$grant_rooms" -func SweepClosedRoom -args 1 payee
+call "$grant_rooms" -func SweepClosedRoom -args 1 blue
+printf '%s\n' 'PASS: V2 role indexes, duplicate invoice protection, threshold approval, manager rotation, delayed closure, isolated recovery and ownership transfer'
+
+# Request keys are durable and reject retries without replaying side effects.
+call "$grant_rooms" -func CreateProgramOnce -args 'Recovery program' -args custom -args request-program-0001 payee
+request_program="$(evaluate 'ProgramCount()' | sed -n 's/^(\([0-9]*\) int64)$/\1/p')"
+expect_rejected 'request already committed' "$grant_rooms" -func CreateProgramOnce -args 'Recovery program' -args custom -args request-program-0001 payee
+test "$(evaluate 'ProgramCount()')" = "($request_program int64)"
+call "$grant_rooms" -func AddRoomOnce -args "$request_program" -args Recovery -args Team -args "$blue_manager" -args 500000 -args request-room-000001 payee
+request_room="$(evaluate 'RoomCount()' | sed -n 's/^(\([0-9]*\) int64)$/\1/p')"
+expect_rejected 'request already committed' "$grant_rooms" -func AddRoomOnce -args "$request_program" -args Recovery -args Team -args "$blue_manager" -args 500000 -args request-room-000001 payee
+test "$(evaluate 'RoomCount()')" = "($request_room int64)"
+call "$grant_rooms" -func FundRoomOnce -args "$request_room" -args request-fund-000001 -send 100000ugnot payee
+expect_rejected 'request already committed' "$grant_rooms" -func FundRoomOnce -args "$request_room" -args request-fund-000001 -send 100000ugnot payee
+test "$(evaluate "ReadRoomBalance($request_room).Funded")" = '(100000 int64)'
+test "$(evaluate "ReadOperation(\"$payee\",\"request-fund-000001\").Amount")" = '(100000 int64)'
+call "$grant_vendor" -func IssueInvoiceOnce -args "$red_address" -args 10000 -args 'REQUEST-01' -args request-invoice-0001 payee
+request_invoice="$(invoice_value 'InvoiceCount()' | sed -n 's/^(\([0-9]*\) int64)$/\1/p')"
+expect_rejected 'request already committed' "$grant_vendor" -func IssueInvoiceOnce -args "$red_address" -args 10000 -args 'REQUEST-01' -args request-invoice-0001 payee
+test "$(invoice_value "ReadIssueRequest(\"$payee\",\"request-invoice-0001\")")" = "($request_invoice int64)"
+printf '%s\n' 'PASS: durable request keys protect program creation, room creation, deposits and invoice issuance from retries'

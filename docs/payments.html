@@ -8,6 +8,9 @@
   <link rel="stylesheet" href="./brand.css">
   <link rel="stylesheet" href="./workspace.css">
   <script type="module" src="./payments.mjs"></script>
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./product.css">
+  <script type="module" src="./theme.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -15,6 +18,7 @@
     <div class="container masthead-inner">
       <a class="wordmark" href="./" aria-label="Grant Rooms home"><span class="mark" aria-hidden="true"></span>Grant Rooms</a>
       <nav aria-label="Workspace">
+        <a href="./dashboard.html">Overview</a>
         <a href="./setup.html">Funder setup</a>
         <a href="./payments.html" aria-current="page">Invoices &amp; payments</a>
       </nav>
@@ -43,7 +47,8 @@
         <form id="vendor-form">
           <div class="input-grid">
             <label>Vendor address<input name="issuer" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
-            <label>Room treasury address<input name="treasury" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
+            <label>Grant room ID<input name="grantRoom" inputmode="numeric" autocomplete="off" placeholder="1"></label>
+            <label>Room treasury address (verified at review)<input name="treasury" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
             <label>Reference<input name="reference" maxlength="80" autocomplete="off" placeholder="AV-104"></label>
             <label>Amount (test GNOT)<input name="amount" inputmode="decimal" placeholder="1.00"></label>
           </div>
@@ -69,6 +74,7 @@
           <p id="manager-note" class="notice"></p>
           <div class="panel-actions">
             <button type="button" class="button button-primary" id="review-payment" hidden>Review payment</button>
+            <button type="button" class="button button-outline" id="review-void" hidden>Void unpaid invoice</button>
             <a id="native-invoice">Public invoice</a>
             <a id="share-invoice">Share this view</a>
           </div>
