@@ -6,7 +6,7 @@ def port():
     with socket.socket() as s:
         s.bind(('127.0.0.1',0));return s.getsockname()[1]
 http,debug=port(),port()
-server=subprocess.Popen([sys.executable,'-m','http.server',str(http),'--bind','127.0.0.1','--directory',str(root/'docs')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+server=subprocess.Popen([sys.executable,'-m','http.server',str(http),'--bind','127.0.0.1','--directory',os.getenv('GRANT_DOCS_ROOT',str(root/'docs'))],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 for _ in range(50):
     try:
         if requests.get(f'http://127.0.0.1:{http}/index.html',timeout=1).ok:break
@@ -85,6 +85,31 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             until("!document.querySelector('#invoice-card').hidden && !document.querySelector('#receipt-card').hidden",45)
             assert 'Paid' in evaljs("document.querySelector('#invoice-state').textContent")
             print('PASS live Onyx program, room discovery, invoice inbox, restoration and paid receipt',flush=True)
+        if '--v2' in sys.argv:
+            fixture=json.loads((pathlib.Path(os.environ['GRANT_DOCS_ROOT'])/'v2-test-fixture.json').read_text())
+            load('setup.html')
+            # A real local transaction already committed, but the browser never received its hash.
+            evaljs("localStorage.setItem('grant-rooms/local-v2/funder',"+json.dumps(json.dumps(fixture['workspace']))+");true")
+            load('setup.html')
+            until("document.querySelector('#program-state').textContent.includes('Confirmed')",35)
+            assert '#'+fixture['program'] in evaljs("document.querySelector('#program-state').textContent")
+            assert evaljs("JSON.parse(localStorage.getItem('grant-rooms/local-v2/funder')).pending===null")
+            assert evaljs("!document.querySelector('#batch-rooms').hidden")
+            load('payments.html')
+            evaljs("localStorage.setItem('grant-rooms/local-v2/payments',"+json.dumps(json.dumps(fixture['payment']))+");true")
+            load('payments.html')
+            until("document.querySelector('#action-state').textContent.includes('Confirmed')",35)
+            assert evaljs("JSON.parse(localStorage.getItem('grant-rooms/local-v2/payments')).action===null")
+            load('dashboard.html?program='+fixture['program'])
+            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length>=3",35)
+            assert evaljs("!document.querySelector('#inbox-room-label').hidden")
+            load('governance.html')
+            assert evaljs("!document.querySelector('#control-panel').hidden")
+            # This is a simulated Adena account response, not the real wallet extension.
+            evaljs("window.adena={GetAccount:async()=>({code:0,data:{chainId:'wrong-chain',address:"+json.dumps(fixture['owner'])+"}})}")
+            blocked=evaljs("(async()=>{try{await (await import('./onyx-workspace.mjs')).walletAccount();return false}catch(e){return e.message.includes('Switch Adena')}})()")
+            assert blocked
+            print('PASS V2 browser recovery after reload, indexed dashboard, feature gates and wrong-network wallet rejection (simulated wallet response)',flush=True)
         assert not errors,errors
         print('PASS no uncaught JavaScript exceptions',flush=True)
         ws.close()

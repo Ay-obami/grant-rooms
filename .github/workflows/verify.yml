@@ -2,7 +2,7 @@ name: Verify Grant Rooms
 on:
   pull_request:
   push:
-    branches: [main, product-hardening]
+    branches: [main, product-hardening, release-gates-v2]
 permissions:
   contents: read
 jobs:
@@ -20,8 +20,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests websocket-client
       - run: bash scripts/bootstrap-gno.sh --onyx
-      - run: GRANT_ROOMS_GNO_VERSION=v1.8.1-rc.1 bash scripts/smoke-local.sh
+      - run: GRANT_ROOMS_GNO_VERSION=v1.8.1-rc.1 GRANT_ROOMS_BROWSER_V2=1 bash scripts/smoke-local.sh
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 5

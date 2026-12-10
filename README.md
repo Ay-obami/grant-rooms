@@ -1,6 +1,6 @@
 # Grant Rooms
 
-> **Product hardening branch:** redesigned workspace, responsive theme system and read-only discovery against the existing Onyx V1 deployment. The candidate V2 financial contracts are not deployed. See [release notes](docs/product-hardening.md) and [release manifest](docs/deployment.mjs).
+> **Product hardening branch:** redesigned workspace, responsive theme system and read-only discovery against the existing Onyx V1 deployment. The candidate V2 financial contracts are not deployed. See [release notes](docs/product-hardening.md), [V2 acceptance protocol](docs/release-gates-v2.md) and [release manifest](docs/deployment.mjs).
 
 Give every grant its own treasury. Pay a vendor-issued invoice once and let the vendor and funder verify the same settlement.
 

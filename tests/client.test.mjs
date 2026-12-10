@@ -33,3 +33,19 @@ test('transaction hashes and shell quoting',()=>{
  assert.equal(txHash(h),h);assert.throws(()=>txHash('bad'))
  assert.ok(cliCommand({func:'CreateProgram',owner:good,send:'',args:["a'b","campus"]}).includes("'a'\\''b'"))
 })
+
+test('request keys bind original reviewed arguments and batch operations',async()=>{
+ const {keyedAction,operationKind}=await import('../docs/requests.mjs')
+ const action={func:'CreateProgram',args:['A','custom'],owner:good,send:''}
+ const fixed=()=> 'request-test-key-0001'
+ const keyed=keyedAction(action,true,fixed)
+ assert.equal(keyed.func,'CreateProgramOnce')
+ assert.equal(operationKind(keyed),'CreateProgram')
+ assert.deepEqual(keyed.args,['A','custom','request-test-key-0001'])
+ assert.deepEqual(action.args,['A','custom'])
+ assert.equal(keyedAction(action,false,fixed),action)
+ const batch=keyedAction({...action,func:'FundRoomsBatch',args:['1:10,2:20']},true,fixed)
+ assert.equal(batch.func,'FundRoomsBatch')
+ assert.equal(batch.args.at(-1),fixed())
+ assert.throws(()=>keyedAction(action,true,()=> 'bad'))
+})

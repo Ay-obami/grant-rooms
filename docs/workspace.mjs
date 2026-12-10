@@ -1,3 +1,4 @@
+import {keyedAction,operationKind,recoverAction} from './requests.mjs'
 import {deployment} from './deployment.mjs'
 import {readProgram, readProgramRoomID, readRoom, amountInput} from './discovery.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
@@ -31,8 +32,8 @@ function fail(error) {
 
 function change(fn) {
   const previous = structuredClone(draft)
-  fn()
   try {
+    fn()
     save()
   } catch (error) {
     draft = previous
@@ -99,6 +100,10 @@ function render() {
   $('next-room').disabled=locked||!draft.programId||!draft.rooms.some(room=>!room.id)
   $('plan-deposits').disabled=locked||!draft.rooms.some(room=>room.id&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
   $('next-deposit').disabled=locked||!draft.rooms.some(room=>room.id&&room.deposit&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
+  $('batch-rooms').hidden=!deployment.batches
+  $('batch-fund').hidden=!deployment.batches
+  $('batch-rooms').disabled=locked||!draft.programId||!draft.rooms.some(r=>!r.id)
+  $('batch-fund').disabled=locked||!draft.rooms.some(r=>r.id&&r.deposit)
   renderArchives()
   for (const node of $('restore-program').elements) node.disabled = locked
   $('program-action').hidden = Boolean(draft.programId)
@@ -118,7 +123,11 @@ function render() {
     $('pending-hash').value = pending.hash || ''
     $('pending-hash').disabled = busy
     $('verify').disabled = busy
-    $('clear-pending').disabled = busy
+    $('clear-pending').disabled = busy || Boolean(pending.requestKey&&!pending.rejected)
+    $('recover-pending').hidden = !pending.requestKey
+    $('recover-pending').disabled=busy
+    $('retry-pending').hidden=!pending.requestKey
+    $('retry-pending').disabled=busy
     link($('pending-link'), pending.hash && txURL(pending.hash))
   }
 }
@@ -156,7 +165,11 @@ function makeAction(func, index) {
 function review(func, index) {
   try {
     if (draft.pending || busy || !ready) return
-    reviewed = makeAction(func, index)
+    showReview(keyedAction(makeAction(func, index)))
+  } catch(error){fail(error)}
+}
+function showReview(action){
+    reviewed=action
     $('review-label').textContent = reviewed.title
     $('review-details').replaceChildren()
     for (const [term, value] of [...reviewed.details, ['Funder', reviewed.owner], ['Network', chainId]]) {
@@ -167,9 +180,27 @@ function review(func, index) {
       $('review-details').append(name, data)
     }
     $('review').showModal()
-  } catch (error) { fail(error) }
 }
 
+function makeBatch(kind){
+  if(!deployment.batches||draft.pending||busy||!ready)throw Error('Batch actions are not enabled.')
+  const creating=kind==='AddRoomsBatch'
+  const indices=draft.rooms.flatMap((r,i)=>(creating?!r.id:r.id&&r.deposit)?[i]:[]).slice(0,3)
+  if(!indices.length)throw Error('No eligible rooms.')
+  const individual=indices.map(i=>makeAction(creating?'AddRoom':'FundRoom',i))
+  const entries=individual.map(a=>{
+    if(creating){if(a.args.slice(1,3).some(v=>v.includes('|')))throw Error('Batch labels cannot contain |. Use individual creation instead.');return a.args.slice(1).join('|')}
+    return a.args[0]+':'+a.send.replace('ugnot','')
+  }).join(creating?'\n':',')
+  const total=creating?0n:individual.reduce((sum,a)=>sum+BigInt(a.send.replace('ugnot','')),0n)
+  if(total>9223372036854775807n)throw Error('Batch amount exceeds integer limit.')
+  return keyedAction({func:kind,indices,owner:individual[0].owner,send:creating?'':total+'ugnot',args:creating?[draft.programId,entries]:[entries],
+   title:creating?'Create '+indices.length+' rooms atomically':'Fund '+indices.length+' rooms atomically',
+   gasWanted:'50000000',gasFee:'500000ugnot',maxDeposit:'5000000ugnot',
+   details:[...individual.flatMap((a,i)=>[['Entry '+(i+1),a.details.map(([k,v])=>k+': '+v).join(' · ')] ]),['CLI gas fee','0.5 test GNOT; additional storage deposits may apply'],['Atomicity','All entries commit or all roll back']]})
+}
+$('batch-rooms').onclick=()=>{try{showReview(makeBatch('AddRoomsBatch'))}catch(e){fail(e)}}
+$('batch-fund').onclick=()=>{try{showReview(makeBatch('FundRoomsBatch'))}catch(e){fail(e)}}
 function stage(action) {
   const current = load()
   if (JSON.stringify(current) !== JSON.stringify(draft)) {
@@ -187,30 +218,42 @@ async function verify(hash) {
   const pending = draft.pending
   if (draft.used.includes(hash)) throw new Error('This transaction was already recorded in this workspace.')
   const result = await verifyAction(hash, pending)
+  if(result.failed && pending.requestKey){const recovered=await recoverAction(pending);if(recovered)return applyConfirmed(recovered,'');change(()=>{draft.pending.rejected=true});say('Onyx rejected this attempt. Retry the same request, or abandon after checking chain and wallet activity.',true);return}
   if (result.failed) {
     change(() => { draft.pending = null })
     say('Onyx included the transaction but rejected the action. Draft inputs are saved; fees may have been charged.')
     return
   }
-  if (pending.func === 'AddRoom' && draft.rooms.some(room => room.id === result.id)) {
+  if(pending.requestKey && ['AddRoomsBatch','FundRoomsBatch'].includes(operationKind(pending))){const recovered=await recoverAction(pending);if(!recovered)throw Error('Batch committed but request record is unavailable. Keep pending.');return applyConfirmed(recovered,hash)}
+  return applyConfirmed(result,hash)
+}
+async function applyConfirmed(result,hash){
+  const pending=draft.pending,kind=operationKind(pending)
+  if (kind === 'AddRoom' && draft.rooms.some(room => room.id === result.id)) {
     throw new Error('This room is already recorded in the workspace.')
   }
   change(() => {
-    if (pending.func === 'CreateProgram') {
+    if(kind==='AddRoomsBatch'){
+      if(result.rooms.length!==pending.indices.length)throw Error('Batch result count mismatch.')
+      result.rooms.forEach((r,i)=>Object.assign(draft.rooms[pending.indices[i]],{id:r.id,treasury:r.treasury,manager:r.manager,funded:r.funded,available:null}))
+    }else if(kind==='FundRoomsBatch'){
+      result.rooms.forEach(r=>{const room=draft.rooms.find(x=>x.id===r.id);if(room)Object.assign(room,{funded:r.funded,available:r.available,deposit:''})})
+    }else if (kind === 'CreateProgram') {
       draft.programId = result.id
       draft.programName = pending.args[0]
       draft.owner = pending.owner
       draft.programHash = hash
-    } else if (pending.func === 'AddRoom') {
+    } else if (kind === 'AddRoom') {
       Object.assign(draft.rooms[pending.index], { id: result.id, treasury: result.treasury, funded: '0', available: '0' })
     } else {
       Object.assign(draft.rooms[pending.index], { funded: result.id, available: null, deposit: '' })
     }
-    draft.used.push(hash)
+    if(hash)draft.used.push(hash)
     draft.pending = null
   })
   say('Onyx confirmed the action.')
-  if (pending.func === 'FundRoom') await refresh([draft.rooms[pending.index]])
+  if (kind === 'FundRoom') await refresh([draft.rooms[pending.index]])
+  if(kind==='AddRoomsBatch')await refresh()
 }
 
 async function refresh(rooms = draft.rooms.filter(room => room.id)) {
@@ -347,8 +390,10 @@ $('verify').onclick = () => {
     await verify(hash)
   })
 }
+$('recover-pending').onclick=()=>process(async()=>{const result=await recoverAction(draft.pending);if(result)await applyConfirmed(result,'');else say('No committed operation found. Keep the same request key when retrying.',true)})
+$('retry-pending').onclick=()=>process(async()=>{const action=draft.pending;if(!action?.requestKey)throw Error('No request key.');const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');change(()=>{draft.pending.rejected=false;draft.pending.hash='' });const response=await signOnyx(action);if(response?.data?.hash){const hash=txHash(response.data.hash);change(()=>{draft.pending.hash=hash});await verify(hash)}else say('No hash returned. Keep the same request key.',true)})
 $('clear-pending').onclick = () => {
-  if (busy || !draft.pending) return
+  if (busy || !draft.pending || (draft.pending.requestKey&&!draft.pending.rejected)) return
   if (!confirm('Only clear after checking wallet activity and the public ledger. A transaction may have already been included. Do not blindly resubmit. Clear the local pending record?')) return
   edit(() => { draft.pending = null })
   say('Action cleared. Draft inputs are saved.')
@@ -373,6 +418,7 @@ try {
 render()
 const params=new URLSearchParams(location.search)
 if (ready && draft.pending?.hash) process(() => verify(draft.pending.hash))
+else if (ready && draft.pending?.requestKey) $('recover-pending').click()
 else if (ready && params.has('program') && params.get('program')!==draft.programId) process(()=>restoreProgram(params.get('program')))
 else if (ready && params.has('new') && (draft.programId || draft.programName || draft.rooms.length)) $('new-program').click()
 else if (ready && draft.rooms.some(room => room.id)) process(() => refresh())

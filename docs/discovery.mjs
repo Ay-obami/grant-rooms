@@ -5,28 +5,41 @@ const str = name => [name, 'text']
 export function readProgram(id) {
   return readStruct(realm, 'ReadProgram', id, 'Program', [num('id'),str('owner'),str('name'),str('template'),num('roomCount')])
 }
-async function readInt(pkg,method,args) {
-  const expression = pkg + '.' + method + '(' + args.join(',') + ')'
+export async function readScalar(pkg,method,args,suffix='') {
+  const expression = pkg + '.' + method + '(' + args.join(',') + ')' + suffix
   const url = rpc + '/abci_query?' + new URLSearchParams({path:'"vm/qeval_json"',data:JSON.stringify(btoa(expression))})
   const response = (await query(url)).response.ResponseBase
   if (response.Error !== null) throw new Error('Could not read this program room position.')
   const decoded = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(response.Data), x=>x.charCodeAt(0))))
   const value = decoded.results?.[0]
-  if (!value) throw new Error('Unexpected integer response.')
+  if (!value) throw new Error('Unexpected scalar response.')
+  return value
+}
+export async function readInt(pkg,method,args,suffix='') {
+  const value=await readScalar(pkg,method,args,suffix)
   if(!value.N)return '0'
   const data = Uint8Array.from(atob(value.N), x=>x.charCodeAt(0))
   if (data.length !== 8) throw new Error('Unexpected room ID encoding.')
   return new DataView(data.buffer).getBigInt64(0,true).toString()
 }
 
+export async function readText(pkg,method,args,suffix='') {
+ const value=await readScalar(pkg,method,args,suffix)
+ const decoded=value.V?.value ?? (typeof value.V==='string'?value.V:undefined)
+ if(typeof decoded==='string')return decoded
+ if(value.V==null||Object.keys(value.V).length===0)return ''
+ throw Error('Unexpected text encoding.')
+}
 export async function readProgramRoomID(programID, position) {
  return recordId(await readInt(realm,'ProgramRoomID',[recordId(programID),recordId(position)]))
 }
 export async function indexedRange(role, owner, start, count) {
+ if(!Number.isInteger(count)||count<1||count>50)throw Error('Lookup range must be 1–50 records.')
  const who=JSON.stringify(address(owner))
  const config=role==='funder'?[realm,'OwnerProgramCount','OwnerProgramID',readProgram]:
  role==='manager'?[realm,'ManagerRoomCount','ManagerRoomID',readRoom]:
- role==='vendor'?[vendor,'IssuerInvoiceCount','IssuerInvoiceID',readInvoice]:null
+ role==='vendor'?[vendor,'IssuerInvoiceCount','IssuerInvoiceID',readInvoice]:
+ role==='room'?[vendor,'RoomInvoiceCount','RoomInvoiceID',readInvoice]:null
  if(!config)throw new Error('This role does not use an address index.')
  const [pkg,countMethod,idMethod,reader]=config
  const total=BigInt(await readInt(pkg,countMethod,[who]))
@@ -39,7 +52,7 @@ export async function indexedRange(role, owner, start, count) {
   const results=await Promise.allSettled(ids.map(position=>readInt(pkg,idMethod,[who,position]).then(reader)))
   results.forEach((item,index)=>{if(item.status==='fulfilled')records.push(item.value);else unavailable.push(ids[index])})
  }
- return {records:[...new Map(records.map(r=>[r.id,r])).values()],unavailable,first:first.toString(),last:limit.toString(),total:total.toString(),indexed:true}
+ return {records:[...new Map(records.map(r=>[r.id,r])).values()],unavailable,first:first.toString(),last:(limit<first?first-1n:limit).toString(),total:total.toString(),indexed:true}
 }
 
 // Bounded lookup against deployed V1, which has no role-specific index. Never

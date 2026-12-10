@@ -35,7 +35,7 @@
 </section>
 <section id="inbox-section" hidden aria-labelledby="inbox-title">
 <div class="dashboard-section-head"><div><p class="section-kicker">Room activity</p><h2 id="inbox-title">Invoices &amp; expenditure</h2><p id="inbox-summary" class="muted"></p></div><button id="export-inbox" class="button button-outline" disabled>Export CSV</button></div>
-<form id="invoice-filter" class="workspace-panel compact"><div class="direct-lookup"><label>First invoice ID<input name="start" value="1" type="number" min="1"></label><button class="button button-primary">Find invoices</button><button id="next-invoices" type="button" class="button button-outline">Next 20</button></div></form>
+<form id="invoice-filter" class="workspace-panel compact"><div class="direct-lookup"><label id="inbox-room-label" hidden>Room<select name="room"></select></label><label><span id="invoice-position-label">First invoice ID</span><input name="start" value="1" type="number" min="1"></label><label>Invoice state<select name="state"><option value="">All states</option><option value="open">Open</option><option value="paid">Paid</option><option value="voided">Voided</option></select></label><label>Filter loaded records<input name="search" type="search" placeholder="Reference or vendor"></label><button class="button button-primary">Find invoices</button><button id="next-invoices" type="button" class="button button-outline">Next 20</button></div></form>
 <div id="invoices" class="record-grid"></div>
 </section>
 </main>

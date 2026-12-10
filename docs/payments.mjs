@@ -1,3 +1,4 @@
+import {keyedAction,operationKind,recoverAction} from './requests.mjs'
 import {deployment} from './deployment.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, realm, recordId, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
 import { readInvoice, readRoom, readSettlement, settlementTransaction, vendor } from './onyx-payments.mjs'
@@ -126,7 +127,11 @@ function render() {
     $('payment-hash').value = draft.action.hash || ''
     $('payment-hash').disabled = busy
     $('verify-payment').disabled = busy
-    $('clear-payment').disabled = busy
+    $('clear-payment').disabled = busy || Boolean(draft.action.requestKey&&!draft.action.rejected)
+    $('recover-payment').hidden=!draft.action.requestKey
+    $('recover-payment').disabled=busy
+    $('retry-payment').hidden=!draft.action.requestKey
+    $('retry-payment').disabled=busy
   }
   renderInvoice()
 }
@@ -165,7 +170,7 @@ async function inspect() {
 }
 
 function openReview(action, details) {
-  reviewed = action
+  reviewed = keyedAction(action)
   $('payment-review-label').textContent = action.title
   terms($('payment-review-terms'), [...details, ['Signer', action.owner], ['Network', chainId]])
   $('payment-review').showModal()
@@ -226,12 +231,17 @@ async function verify(hash) {
   const action = draft.action
   if (draft.used.includes(hash)) throw new Error('This transaction was already recorded in this workspace.')
   const result = await verifyAction(hash, action)
+  if(result.failed && action.requestKey){const recovered=await recoverAction(action);if(recovered)return applyConfirmed(recovered,'');change(next=>{next.action.rejected=true});notice('Onyx rejected this attempt. Retry the same request or abandon after checking wallet and chain.',true);return}
+  return applyConfirmed(result,hash)
+}
+async function applyConfirmed(result,hash){
+  const action=draft.action,kind=operationKind(action)
   change(next => {
-    const invoice = action.func === 'IssueInvoice' ? result.id : action.func==='VoidInvoice'?action.args[0]:action.args[1]
+    const invoice = kind === 'IssueInvoice' ? result.id : action.func==='VoidInvoice'?action.args[0]:action.args[1]
     next.last = { title: action.title, hash, invoice, status: result.failed ? 'Rejected on Onyx' : 'Confirmed on Onyx' }
     next.action = null
-    next.used.push(hash)
-    if (!result.failed && action.func === 'IssueInvoice') next.invoice = result.id
+    if(hash)next.used.push(hash)
+    if (!result.failed && kind === 'IssueInvoice') next.invoice = result.id
   })
   notice(result.failed ? 'Onyx included and rejected this action. It did not change the invoice terms or create a receipt.' : '', true)
   if (draft.invoice) await inspect()
@@ -303,8 +313,10 @@ $('payment-hash').onchange = () => {
     $('clear-payment').disabled = busy
   } catch { /* Verification reports invalid hashes explicitly. */ }
 }
+$('recover-payment').onclick=()=>run(async()=>{const result=await recoverAction(draft.action);if(result)await applyConfirmed(result,'');else notice('No committed operation found. Retry only using this same request key.',true)})
+$('retry-payment').onclick=()=>run(async()=>{const action=draft.action;if(!action?.requestKey)throw Error('No request key.');const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');change(next=>{next.action.rejected=false;next.action.hash=''});const response=await signOnyx(action);if(response?.data?.hash){const hash=txHash(response.data.hash);change(next=>{next.action.hash=hash});await verify(hash)}else notice('No hash returned. Keep the same request key.',true)})
 $('clear-payment').onclick = () => {
-  if (busy || !draft.action) return
+  if (busy || !draft.action || (draft.action.requestKey&&!draft.action.rejected)) return
   if (!confirm('Check wallet activity and the public invoice first. A transaction may already have been included. Clear only the local pending record?')) return
   change(next => { next.action = null })
   notice('Action cleared. Your inputs are saved.')
@@ -332,4 +344,5 @@ try {
 }
 render()
 if (ready && draft.action?.hash) run(() => verify(draft.action.hash))
+else if (ready && draft.action?.requestKey) $('recover-payment').click()
 else if (ready && draft.invoice) run(inspect)

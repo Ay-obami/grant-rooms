@@ -8,6 +8,7 @@ key="$tool_root/bin/gnokey"
 dev="$tool_root/bin/gnodev"
 treasury=gno.land/r/grant_rooms_smoke/treasury
 vendor=gno.land/r/grant_rooms_smoke/vendor
+partner=gno.land/r/grant_rooms_partner/merchant
 namespace="${GRANT_ROOMS_TEST_NAMESPACE:-ayobami}"
 grant_rooms="gno.land/r/$namespace/grantrooms"
 grant_vendor="gno.land/r/$namespace/grantvendor"
@@ -77,14 +78,14 @@ if [[ "$namespace" == ayobami ]]; then
 else
   bash "$repo_root/scripts/prepare-onyx.sh" "$namespace" "$staged_realms"
   sed -i "s@/r/ayobami/grantvendor@/r/$namespace/grantvendor@g" \
-    "$fixture_dir/treasury/foreign_settlement.gno" "$fixture_dir/settlement/rollback.gno"
+    "$fixture_dir/treasury/foreign_settlement.gno" "$fixture_dir/settlement/rollback.gno" "$fixture_dir/partner/merchant.gno"
 fi
 cp "$fixture_dir/settlement/rollback.gno" "$staged_realms/grantrooms/"
 "$dev" local -C "$fixture_dir" -root "$tool_root/source" \
   -home "$key_home" -add-account blue=1000000000ugnot -add-account red=1000000000ugnot \
   -add-account payee=100000000ugnot,1000000utest -no-watch -web-listener "127.0.0.1:$web_port" \
   -node-rpc-listener "127.0.0.1:$port" vendor treasury \
-  "$staged_realms/grantrooms" "$staged_realms/grantvendor" "$staged_realms/grantviews" >"$run_dir/node.log" 2>&1 &
+  "$staged_realms/grantrooms" "$staged_realms/grantvendor" "$staged_realms/grantviews" "$fixture_dir/partner" >"$run_dir/node.log" 2>&1 &
 node_pid=$!
 
 render() {
@@ -101,7 +102,7 @@ tx() {
   local action="$1"; shift
   printf '%s\n' "$password" | "$key" maketx "$action" -home "$key_home" \
     -insecure-password-stdin -remote "$rpc" -chainid dev -simulate skip \
-    -gas-wanted 16000000 -gas-fee 100000ugnot "$@" >"${tx_log:-$run_dir/tx.log}" 2>&1
+    -gas-wanted "${gas_wanted:-16000000}" -gas-fee "${gas_fee:-100000ugnot}" "$@" >"${tx_log:-$run_dir/tx.log}" 2>&1
 }
 call() {
   local pkgpath="$1"; shift
@@ -486,3 +487,62 @@ request_invoice="$(invoice_value 'InvoiceCount()' | sed -n 's/^(\([0-9]*\) int64
 expect_rejected 'request already committed' "$grant_vendor" -func IssueInvoiceOnce -args "$red_address" -args 10000 -args 'REQUEST-01' -args request-invoice-0001 payee
 test "$(invoice_value "ReadIssueRequest(\"$payee\",\"request-invoice-0001\")")" = "($request_invoice int64)"
 printf '%s\n' 'PASS: durable request keys protect program creation, room creation, deposits and invoice issuance from retries'
+
+# Atomic bounded multi-room operations; failed entries must not leave partial records or balances.
+gas_wanted=50000000
+gas_fee=500000ugnot
+batch_program="$request_program"
+before_count="$(evaluate 'RoomCount()')"
+bad_rows="$(printf 'Batch A|Team|%s|200000\nBatch B|Team|%s|0' "$blue_manager" "$red_manager")"
+expect_rejected 'allocation must be positive' "$grant_rooms" -func AddRoomsBatch -args "$batch_program" -args "$bad_rows" -args batch-add-invalid-001 payee
+test "$(evaluate 'RoomCount()')" = "$before_count"
+rows="$(printf 'Batch A|Team|%s|200000\nBatch B|Team|%s|300000' "$blue_manager" "$red_manager")"
+call "$grant_rooms" -func AddRoomsBatch -args "$batch_program" -args "$rows" -args batch-add-success-001 payee
+batch_last="$(evaluate 'RoomCount()' | sed -n 's/^(\([0-9]*\) int64)$/\1/p')"
+batch_first=$((batch_last-1))
+expect_rejected 'request already committed' "$grant_rooms" -func AddRoomsBatch -args "$batch_program" -args "$rows" -args batch-add-success-001 payee
+test "$(evaluate 'RoomCount()')" = "($batch_last int64)"
+expect_rejected 'attached funds must match batch total' "$grant_rooms" -func FundRoomsBatch -args "$batch_first:100000,$batch_last:200000" -args batch-fund-invalid-001 -send 299999ugnot payee
+expect_rejected 'funding exceeds room allocation' "$grant_rooms" -func FundRoomsBatch -args "$batch_first:100000,$batch_last:400000" -args batch-fund-invalid-002 -send 500000ugnot payee
+test "$(evaluate "ReadRoomBalance($batch_first).Funded")" = '(0 int64)'
+test "$(evaluate "ReadRoomBalance($batch_last).Funded")" = '(0 int64)'
+call "$grant_rooms" -func FundRoomsBatch -args "$batch_first:100000,$batch_last:200000" -args batch-fund-success-001 -send 300000ugnot payee
+expect_rejected 'request already committed' "$grant_rooms" -func FundRoomsBatch -args "$batch_first:100000,$batch_last:200000" -args batch-fund-success-001 -send 300000ugnot payee
+test "$(evaluate "ReadRoomBalance($batch_first).Native")" = '(100000 int64)'
+test "$(evaluate "ReadRoomBalance($batch_last).Native")" = '(200000 int64)'
+printf '%s\n' 'PASS: atomic batch room creation and funding, rollback on invalid entries, exact coin totals, retry protection'
+
+# External downstream merchant receipt reconciliation, authored as a reference integration.
+# The fixture is not an independent third-party adoption claim.
+paid_invoice=4
+paid_recipient="$(invoice_value 'ReadInvoice(4).Recipient' | sed -n 's/^(\"\([^"]*\)\" .uverse.address)$/\1/p')"
+paid_room="$(invoice_value 'ReadInvoice(4).Room' | sed -n 's/^(\"\([^"]*\)\" .uverse.address)$/\1/p')"
+paid_amount="$(invoice_value 'ReadInvoice(4).Amount' | sed -n 's/^(\([0-9]*\) int64)$/\1/p')"
+merchant_signer=
+for signer in payee blue red; do if [[ "$(signer_address "$signer")" == "$paid_recipient" ]]; then merchant_signer="$signer"; fi; done
+test -n "$merchant_signer"
+wrong_signer=red
+if [[ "$merchant_signer" == red ]]; then wrong_signer=blue; fi
+expect_rejected 'receipt does not match merchant terms' "$partner" -func Reconcile -args "$paid_invoice" -args "$paid_room" -args "$paid_amount" "$wrong_signer"
+expect_rejected 'receipt does not match merchant terms' "$partner" -func Reconcile -args "$paid_invoice" -args "$paid_room" -args 1 "$merchant_signer"
+call "$partner" -func Reconcile -args "$paid_invoice" -args "$paid_room" -args "$paid_amount" "$merchant_signer"
+expect_rejected 'receipt already reconciled' "$partner" -func Reconcile -args "$paid_invoice" -args "$paid_room" -args "$paid_amount" "$merchant_signer"
+test "$(query_value "$partner" 'ReadReconciled(4).Amount')" = "($paid_amount int64)"
+printf '%s\n' 'PASS: separate merchant realm reconciles canonical receipt, rejects wrong signer, wrong amount and replay'
+
+if [[ "${GRANT_ROOMS_V2_CLIENT_TEST:-1}" == 1 ]]; then
+  cp -R "$repo_root/docs" "$run_dir/client"
+  python3 - "$run_dir/client" "$rpc" "$grant_rooms" "$grant_vendor" "$web$views_page" "$payee" "$blue_manager" "$red_manager" "$red_address" "$request_program" "$request_room" "$request_invoice" "$batch_first" "$batch_last" <<'PYTHON'
+import json,sys,pathlib
+directory=pathlib.Path(sys.argv[1])
+rpc,realm,vendor,ledger,owner,blue,red,redTreasury,program,room,invoice,batchFirst,batchLast=sys.argv[2:]
+manifest=dict(version='local-v2',chainId='dev',rpc=rpc,realm=realm,vendor=vendor,ledgerWeb=ledger,lifecycle=True,indexedDiscovery=True,requestKeys=True,batches=True)
+(directory/'deployment.mjs').write_text('export const deployment=Object.freeze('+json.dumps(manifest)+')\n')
+fixture=dict(rpc=rpc,realm=realm,vendor=vendor,ledger=ledger,owner=owner,blue=blue,red=red,redTreasury=redTreasury,program=program,room=room,invoice=invoice,batchFirst=batchFirst,batchLast=batchLast)
+(directory/'fixture.json').write_text(json.dumps(fixture))
+PYTHON
+  node "$repo_root/scripts/verify-v2-client.mjs" "$run_dir/client" "$run_dir/client/fixture.json"
+  if [[ "${GRANT_ROOMS_BROWSER_V2:-0}" == 1 ]]; then
+    GRANT_DOCS_ROOT="$run_dir/client" python3 "$repo_root/scripts/browser-check.py" --v2
+  fi
+fi

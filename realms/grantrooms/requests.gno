@@ -1,6 +1,10 @@
 package grantrooms
 
-import "chain/runtime"
+import (
+	"chain/runtime"
+	"strconv"
+	"strings"
+)
 
 // Caller-supplied keys are unique per signer. The transaction either commits
 // both the operation and its key, or rolls back both, including attached funds.
@@ -9,6 +13,7 @@ type Operation struct {
 	ResultID int64
 	Amount   int64
 	Treasury address
+	Payload  string
 }
 
 var operations = make(map[address]map[string]Operation)
@@ -35,6 +40,10 @@ func rememberRequest(signer address, key string, operation Operation) {
 	}
 	operations[signer][key] = operation
 }
+func OperationResultID(signer address, key string) int64 {
+	checkRequestID(key)
+	return operations[signer][key].ResultID
+}
 func ReadOperation(signer address, key string) Operation {
 	checkRequestID(key)
 	return operations[signer][key]
@@ -43,14 +52,14 @@ func CreateProgramOnce(cur realm, name string, template string, key string) int6
 	signer := directSetupCaller(cur)
 	assertNewRequest(signer, key)
 	id := CreateProgram(cur, name, template)
-	rememberRequest(signer, key, Operation{Kind: "CreateProgram", ResultID: id})
+	rememberRequest(signer, key, Operation{Kind: "CreateProgram", ResultID: id, Payload: strings.Join([]string{name, template}, "\x00")})
 	return id
 }
 func AddRoomOnce(cur realm, programID int64, name string, team string, manager address, allocated int64, key string) (int64, address) {
 	signer := directSetupCaller(cur)
 	assertNewRequest(signer, key)
 	id, treasury := AddRoom(cur, programID, name, team, manager, allocated)
-	rememberRequest(signer, key, Operation{Kind: "AddRoom", ResultID: id, Treasury: treasury})
+	rememberRequest(signer, key, Operation{Kind: "AddRoom", ResultID: id, Treasury: treasury, Payload: strings.Join([]string{strconv.FormatInt(programID, 10), name, team, string(manager), strconv.FormatInt(allocated, 10)}, "\x00")})
 	return id, treasury
 }
 func FundRoomOnce(cur realm, roomID int64, key string) int64 {

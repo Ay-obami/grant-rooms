@@ -111,7 +111,7 @@ export function matchedReceipt(result, action) {
   const match = /^\((\d+) int64\)/.exec(output)
   if (!match) throw new Error('The confirmed transaction did not return the expected record or balance.')
   const treasury = /\("(g1[0-9a-z]{38})" \.uverse\.address\)/.exec(output)?.[1]
-  if (action.func === 'AddRoom') address(treasury || '')
+  if (['AddRoom','AddRoomOnce'].includes(action.func)) address(treasury || '')
   return { id: match[1], treasury }
 }
 
@@ -149,14 +149,18 @@ export function recordId(input) {
 }
 
 export async function readStruct(pkg, method, id, type, fields) {
-  const expression = pkg + '.' + method + '(' + recordId(id) + ')'
+  return readStructArgs(pkg,method,[recordId(id)],type,fields)
+}
+
+export async function readStructArgs(pkg,method,args,type,fields) {
+  const expression = pkg + '.' + method + '(' + args.join(',') + ')'
   const source = rpc + '/abci_query?' + new URLSearchParams({
     path: '"vm/qeval_json"', data: JSON.stringify(btoa(expression)),
   })
   const response = (await query(source)).response.ResponseBase
   if (response.Error !== null) throw new Error('Onyx could not read this record. Check its ID and try again.')
   const value = JSON.parse(text.decode(bytes(response.Data))).results?.[0]
-  if (value?.T.ID !== pkg + '.' + type || value.V.Fields.length !== fields.length) {
+  if (value?.T?.ID !== pkg + '.' + type || !Array.isArray(value?.V?.Fields) || value.V.Fields.length !== fields.length) {
     throw new Error('Onyx returned an unexpected ' + type + ' record.')
   }
   return Object.fromEntries(fields.map(([name, kind], index) => {
@@ -183,7 +187,7 @@ export async function walletAccount() {
 export function signOnyx(action) {
   return window.adena.DoContract({
     messages: [{ type: '/vm.m_call', value: { caller: action.owner, send: action.send,
-      max_deposit: '1000000ugnot', pkg_path: action.pkg || realm, func: action.func, args: action.args } }],
+      max_deposit: action.maxDeposit || '1000000ugnot', pkg_path: action.pkg || realm, func: action.func, args: action.args } }],
     networkInfo: { chainId, rpcUrl: rpc },
   })
 }
@@ -194,5 +198,5 @@ export function cliCommand(action) {
   const send = action.send ? ' -send ' + quote(action.send) : ''
   return 'gnokey maketx call -chainid ' + chainId + ' -remote ' + rpc +
     ' -pkgpath ' + (action.pkg || realm) + ' -func ' + action.func + args + send +
-    ' -gas-wanted 16000000 -gas-fee 100000ugnot -max-deposit 1000000ugnot -simulate test ' + quote(action.owner)
+    ' -gas-wanted ' + (action.gasWanted||'16000000') + ' -gas-fee ' + (action.gasFee||'100000ugnot') + ' -max-deposit ' + (action.maxDeposit||'1000000ugnot') + ' -simulate test ' + quote(action.owner)
 }
