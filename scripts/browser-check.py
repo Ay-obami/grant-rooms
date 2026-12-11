@@ -110,6 +110,20 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             blocked=evaljs("(async()=>{try{await (await import('./onyx-workspace.mjs')).walletAccount();return false}catch(e){return e.message.includes('Switch Adena')}})()")
             assert blocked
             print('PASS V2 browser recovery after reload, indexed dashboard, feature gates and wrong-network wallet rejection (simulated wallet response)',flush=True)
+        if '--offline-preview' in sys.argv:
+            # Deterministic simulated outage, not a live chain test.
+            call('Page.addScriptToEvaluateOnNewDocument',{'source':"window.fetch=async()=>{throw Error('Simulated RPC outage')};"})
+            load('dashboard.html?program=1')
+            until("document.querySelector('#notice').textContent.includes('network unavailable or stale')",20)
+            assert evaljs("document.querySelector('#program-view').hidden")
+            assert evaljs("document.querySelector('#export').disabled")
+            assert evaljs("!!document.querySelector('.release-preview-banner')")
+            evaljs("document.querySelector('.rpc-health-control').click()")
+            until("document.querySelector('.rpc-health-status').dataset.state==='error'",20)
+            load('governance.html')
+            assert evaljs("document.querySelector('#release-status').textContent.includes('review only')")
+            assert evaljs("(async()=>{const m=await import('./onyx-workspace.mjs');try{await m.signOnyx({});return false}catch(e){return e.message.includes('read-only')}})()")
+            print('PASS offline preview hides unverified program totals, preserves read-only signing lock, and reports network failure',flush=True)
         assert not errors,errors
         print('PASS no uncaught JavaScript exceptions',flush=True)
         ws.close()

@@ -2,7 +2,7 @@ name: Verify Grant Rooms
 on:
   pull_request:
   push:
-    branches: [main, product-hardening, release-gates-v2]
+    branches: [main, product-hardening, release-gates-v2, v2-release-readiness, v2-readonly-preview]
 permissions:
   contents: read
 jobs:
@@ -39,3 +39,8 @@ jobs:
           python-version: '3.12'
       - run: pip install requests websocket-client
       - run: python3 scripts/browser-check.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build-v2-preview.mjs
+      - run: GRANT_DOCS_ROOT="$PWD/.tools/v2-preview/docs" python3 scripts/browser-check.py --offline-preview

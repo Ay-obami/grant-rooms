@@ -95,3 +95,18 @@ test('RPC health will not accept a block-height regression within a session',asy
  await client.select(true);height='1766299'
  await assert.rejects(()=>client.select(true),/stale/)
 })
+
+
+test('missing package after a healthy preflight triggers read failover',async()=>{
+ const {createRpcClient}=await import('../docs/rpc-health.mjs')
+ const t=Date.parse('2026-12-11T10:00:00Z')
+ const primary='https://primary.example',backup='https://backup.example'
+ const client=createRpcClient({rpc:primary,rpcFallbacks:[backup],chainId:'onyx-1'},{now:()=>t,fetcher:async url=>{
+  const u=new URL(url)
+  const result=u.pathname==='/status'?{node_info:{network:'onyx-1'},sync_info:{latest_block_height:'1766200',latest_block_time:new Date(t).toISOString(),catching_up:false}}:
+  u.origin===primary?{response:{ResponseBase:{Error:{'@type':'/vm.InvalidPkgPathError'}}}}:{response:{ResponseBase:{Error:null,Data:'ok'}}}
+  return {ok:true,json:async()=>({result})}
+ }})
+ assert.equal(await client.select(true),primary)
+ assert.equal((await client.query(primary+'/abci_query')).response.ResponseBase.Data,'ok')
+})

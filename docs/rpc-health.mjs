@@ -70,6 +70,8 @@ export function createRpcClient(config, {fetcher=globalThis.fetch, now=()=>Date.
    try{
     await probe(endpoint)
     const result=await raw(endpoint+target.pathname+target.search)
+    const error=result.response?.ResponseBase?.Error
+    if(error?.['@type']==='/vm.InvalidPkgPathError')throw fail('RPC returned a missing contract; the node may be inconsistent.')
     preferred=endpoint
     return result
    }catch(e){healthy.delete(endpoint);errors.push(e.message)}
