@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {deployment} from '../docs/deployment.mjs'
 import assert from 'node:assert/strict'
 import {address, micro, gnot, recordId, label, txHash, cliCommand} from '../docs/onyx-workspace.mjs'
 import {totals, csvCell, scanRange, amountInput} from '../docs/discovery.mjs'
@@ -31,7 +32,8 @@ test('bounded lookup reports failures without inventing missing records',async()
 test('transaction hashes and shell quoting',()=>{
  const h=txHash('ab'.repeat(32));assert.equal(h.length,44)
  assert.equal(txHash(h),h);assert.throws(()=>txHash('bad'))
- assert.ok(cliCommand({func:'CreateProgram',owner:good,send:'',args:["a'b","campus"]}).includes("'a'\\''b'"))
+ if(deployment.signingEnabled===false)assert.match(cliCommand({}),/Read-only/)
+ else assert.ok(cliCommand({func:'CreateProgram',owner:good,send:'',args:["a'b","campus"]}).includes("'a'\\''b'"))
 })
 
 test('request keys bind original reviewed arguments and batch operations',async()=>{

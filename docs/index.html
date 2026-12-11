@@ -39,7 +39,7 @@
           <p class="lede">Give each grant its own treasury and spending limit. Managers pay vendor invoices from their assigned rooms, and funders can verify the payment from a shared receipt.</p>
           <div class="actions">
             <a class="button primary" href="./setup.html">Set up a program <span class="arrow" aria-hidden="true"></span></a>
-            <a class="button secondary" href="./payments.html?invoice=1&amp;room=1">Explore a live payment <span class="arrow external" aria-hidden="true"></span></a>
+            <a class="button secondary" href="./payments.html?invoice=1&amp;room=1">Explore a recorded payment <span class="arrow external" aria-hidden="true"></span></a>
           </div>
           <p class="network-note">Runs on Gno’s Onyx testnet. View public records without a wallet.</p>
         </div>
@@ -51,8 +51,8 @@
           </div>
           <div class="preview-main">
             <div class="preview-heading">
-              <div><p class="preview-label">Campus example</p><h2 id="preview-title">OAU Campus Grants</h2></div>
-              <a class="preview-link" href="https://onyx.testnets.gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantviews:program/1">View program <span class="arrow external" aria-hidden="true"></span></a>
+              <div><p class="preview-label">Campus example</p><h2 id="preview-title">Campus Innovation Grants</h2></div>
+              <a class="preview-link" href="https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/1">View program <span class="arrow external" aria-hidden="true"></span></a>
             </div>
             <div class="switcher" aria-label="Program preview" hidden>
               <button type="button" id="budget-tab" aria-controls="budget-panel">Budgets</button>
@@ -60,25 +60,25 @@
             </div>
             <div id="budget-panel" class="preview-panel">
               <table class="budgets">
-                <caption>Balances after invoice AV-104, in test GNOT</caption>
+                <caption>Historical verified balances after AV-104-V2, in test GNOT</caption>
                 <thead><tr><th scope="col">Grant room</th><th scope="col">Funded</th><th scope="col">Available</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row"><span class="room-icon blue" aria-hidden="true">B</span> Blue Grant</th><td>5.00</td><td><strong>4.00</strong></td></tr>
-                  <tr><th scope="row"><span class="room-icon red" aria-hidden="true">R</span> Red Grant</th><td>5.00</td><td><strong>5.00</strong></td></tr>
+                  <tr><th scope="row"><span class="room-icon blue" aria-hidden="true">B</span> Blue Team</th><td>5.00</td><td><strong>4.00</strong></td></tr>
+                  <tr><th scope="row"><span class="room-icon red" aria-hidden="true">R</span> Red Team</th><td>5.00</td><td><strong>5.00</strong></td></tr>
                 </tbody>
               </table>
             </div>
             <div id="receipt-panel" class="preview-panel">
               <dl class="receipt-details">
-                <div><dt>Invoice</dt><dd>AV-104</dd></div>
-                <div><dt>Paying grant</dt><dd>Blue Grant</dd></div>
+                <div><dt>Invoice</dt><dd>AV-104-V2</dd></div>
+                <div><dt>Paying grant</dt><dd>Blue Team</dd></div>
                 <div><dt>Vendor received</dt><dd>1 test GNOT</dd></div>
-                <div><dt>Confirmed block</dt><dd>1,706,862</dd></div>
+                <div><dt>Confirmed block</dt><dd>1,765,951</dd></div>
               </dl>
             </div>
             <a class="receipt-link" href="./payments.html?invoice=1&amp;room=1">
               <span class="receipt-icon" aria-hidden="true">✓</span>
-              <span><strong>Invoice AV-104 settled</strong><small>Blue paid 1 test GNOT to the vendor</small></span>
+              <span><strong>Invoice AV-104-V2 settled</strong><small>Blue paid 1 test GNOT to the vendor</small></span>
               <span class="receipt-arrow arrow external" aria-hidden="true"></span>
             </a>
           </div>
@@ -102,13 +102,13 @@
         </article>
         <article class="workflow-card">
           <div class="card-visual invoice-visual" aria-hidden="true">
-            <div class="invoice-paper"><span>Invoice AV-104</span><strong>1.00 GNOT</strong><span>Assigned to Blue Grant</span></div>
+            <div class="invoice-paper"><span>Invoice AV-104-V2</span><strong>1.00 GNOT</strong><span>Assigned to Blue Team</span></div>
           </div>
           <div class="card-copy"><p class="role">Vendor and manager</p><h3>Review and pay</h3><p>The vendor specifies the amount and paying room. The assigned manager reviews the exact terms before signing the payment.</p></div>
         </article>
         <article class="workflow-card">
           <div class="card-visual receipt-visual" aria-hidden="true">
-            <div class="receipt-paper"><span class="receipt-icon">✓</span><span><strong>Settlement confirmed</strong><small>Blue Grant · AV-104</small></span></div>
+            <div class="receipt-paper"><span class="receipt-icon">✓</span><span><strong>Settlement confirmed</strong><small>Blue Team · AV-104-V2</small></span></div>
           </div>
           <div class="card-copy"><p class="role">Funder and vendor</p><h3>Verify the receipt</h3><p>Open one record showing which treasury paid, who received the funds, and the confirmed transaction.</p></div>
         </article>
