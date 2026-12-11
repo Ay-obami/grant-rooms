@@ -188,7 +188,9 @@ export async function prepareSigning() {
 }
 export async function signOnyx(action) {
   assertSigningEnabled()
-  const verifiedRPC=await rpcClient.select()
+  if(deployment.walletQA && ((action.pkg||realm)!==realm || action.func!=='CreateProgramOnce' || action.send || !action.args[0].startsWith('Adena QA')))throw Error('Wallet QA permits only a new program named Adena QA... with no attached funds.')
+  const verifiedRPC=await rpcClient.select(true)
+  if(await walletAccount()!==action.owner)throw Error('Connected account changed; reopen the review.')
   return window.adena.DoContract({
     messages: [{ type: '/vm.m_call', value: { caller: action.owner, send: action.send,
       max_deposit: action.maxDeposit || '1000000ugnot', pkg_path: action.pkg || realm, func: action.func, args: action.args } }],
@@ -198,6 +200,7 @@ export async function signOnyx(action) {
 
 export function cliCommand(action) {
   if(deployment.signingEnabled===false)return 'Read-only preview: signing is disabled.'
+  if(deployment.walletQA)return 'Wallet QA: use the Adena extension only.'
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
   const args = action.args.map(value => ' -args ' + quote(value)).join('')
   const send = action.send ? ' -send ' + quote(action.send) : ''

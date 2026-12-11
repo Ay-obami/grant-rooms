@@ -18,11 +18,11 @@ window.addEventListener('storage', event => {
   if (event.key === key) { preference = ['system','light','dark'].includes(event.newValue) ? event.newValue : 'system'; apply() }
 })
 function mount() {
-  if(deployment.signingEnabled===false){
+  if(deployment.signingEnabled===false||deployment.walletQA){
     const banner=document.createElement('aside')
     banner.className='release-preview-banner'
     banner.setAttribute('role','status')
-    banner.textContent='Onyx V2 read-only preview. Testnet records only. Signing is disabled pending public verification.'
+    banner.textContent=deployment.walletQA?'Onyx V2 wallet QA: use a disposable testnet wallet. Only a new QA program may be signed; network fees apply. Never use real funds.':'Onyx V2 read-only preview. Testnet records only. Signing is disabled pending public verification.'
     document.body.prepend(banner)
   }
   const header = document.querySelector('.masthead-inner, .nav-inner')

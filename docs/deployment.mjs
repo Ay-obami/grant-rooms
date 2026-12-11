@@ -1,6 +1,6 @@
-// Generated read-only preview; not a production manifest.
+// Isolated testnet-only wallet acceptance preview. Never promote to production.
 export const deployment=Object.freeze({
-  "version": "onyx-v2-preview",
+  "version": "onyx-v2-wallet-qa",
   "chainId": "onyx-1",
   "rpc": "https://gno.rpc.testnet.cumulo.me",
   "rpcFallbacks": [
@@ -18,5 +18,6 @@ export const deployment=Object.freeze({
   "indexedDiscovery": true,
   "requestKeys": true,
   "batches": true,
-  "signingEnabled": false
+  "signingEnabled": true,
+  "walletQA": true
 })

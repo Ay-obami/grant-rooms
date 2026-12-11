@@ -33,6 +33,7 @@ test('transaction hashes and shell quoting',()=>{
  const h=txHash('ab'.repeat(32));assert.equal(h.length,44)
  assert.equal(txHash(h),h);assert.throws(()=>txHash('bad'))
  if(deployment.signingEnabled===false)assert.match(cliCommand({}),/Read-only/)
+ else if(deployment.walletQA)assert.match(cliCommand({}),/Wallet QA/)
  else assert.ok(cliCommand({func:'CreateProgram',owner:good,send:'',args:["a'b","campus"]}).includes("'a'\\''b'"))
 })
 

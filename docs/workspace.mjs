@@ -346,7 +346,7 @@ $('add-one').onclick = () => addRooms(1)
 $('refresh').onclick = () => process(() => refresh())
 $('program-action').onclick = () => review('CreateProgram')
 $('cancel').onclick = () => $('review').close()
-$('sign-cli').onclick = () => { try { assertSigningEnabled(); stage(reviewed) } catch (error) { $('review').close(); fail(error) } }
+$('sign-cli').onclick = () => { try { assertSigningEnabled(); if(deployment.walletQA)throw Error('Use Adena for this wallet QA preview.'); stage(reviewed) } catch (error) { $('review').close(); fail(error) } }
 $('connect').onclick = () => process(async () => {
   if (!window.adena) throw new Error('Adena is unavailable in this browser. You can review the action and use gnokey.')
   const response = await window.adena.AddEstablish('Grant Rooms')
@@ -360,6 +360,7 @@ $('sign-wallet').onclick = () => {
   $('review').close()
   process(async () => {
     const action = reviewed
+    if(deployment.walletQA&&(action.func!=='CreateProgramOnce'||!action.args[0].startsWith('Adena QA')||action.send))throw Error('Use a fresh program named Adena QA... for this test.')
     if (await walletAccount() !== action.owner) throw new Error('Switch Adena to the reviewed funder account.')
     await prepareSigning()
     stage(action)
