@@ -49,3 +49,49 @@ test('request keys bind original reviewed arguments and batch operations',async(
  assert.equal(batch.args.at(-1),fixed())
  assert.throws(()=>keyedAction(action,true,()=> 'bad'))
 })
+
+
+test('RPC health rejects stale, foreign and missing-package nodes and fails over read-only',async()=>{
+ const {createRpcClient}=await import('../docs/rpc-health.mjs')
+ const primary='https://primary.example',backup='https://backup.example'
+ const t=Date.parse('2026-12-11T10:00:00Z')
+ const cfg={rpc:primary,rpcFallbacks:[backup],chainId:'onyx-1',minimumHeight:'1766192',requireLivePackages:true,realm:'gno.land/r/test/rooms',vendor:'gno.land/r/test/vendor'}
+ let mode='stale',calls=[]
+ const ok=result=>({ok:true,json:async()=>({result})})
+ const fetcher=async url=>{
+  const u=new URL(url);calls.push(url)
+  if(u.pathname==='/status'){
+   const bad=u.origin===primary
+   return ok({node_info:{network:bad&&mode==='foreign'?'other':'onyx-1'},sync_info:{latest_block_height:bad&&mode==='stale'?'1760502':'1766200',latest_block_time:new Date(bad&&mode==='old'?t-700000:t).toISOString(),catching_up:bad&&mode==='syncing'}})
+  }
+  if(u.pathname==='/abci_query'&&u.searchParams.get('path')==='"vm/qpkgmeta_json"'){
+   const pkg=atob(JSON.parse(u.searchParams.get('data')))
+   return ok({response:{ResponseBase:{Error:null,Data:btoa(JSON.stringify({path:pkg,status:u.origin===primary&&mode==='missing'?'absent':'live'}))}}})
+  }
+  return ok({selected:u.origin})
+ }
+ for(const bad of ['stale','foreign','old','syncing','missing']){
+  mode=bad;calls=[]
+  const client=createRpcClient(cfg,{fetcher,now:()=>t})
+  assert.equal(await client.select(true),backup)
+  assert.equal((await client.query(primary+'/tx?hash=abc')).selected,backup)
+  assert.ok(calls.some(x=>x.startsWith(primary+'/status')))
+  await assert.rejects(()=>client.query('https://evil.example/tx'),/Untrusted/)
+ }
+})
+test('RPC unavailable fails closed and preserves pending intent',async()=>{
+ const {createRpcClient}=await import('../docs/rpc-health.mjs')
+ const t=Date.parse('2026-12-11T10:00:00Z')
+ const cfg={rpc:'https://primary.example',rpcFallbacks:['https://backup.example'],chainId:'onyx-1',minimumHeight:'1766192'}
+ const client=createRpcClient(cfg,{now:()=>t,fetcher:async()=>{throw Error('timeout')}})
+ await assert.rejects(()=>client.select(true),/pending transaction are preserved/)
+ await assert.rejects(()=>client.query(cfg.rpc+'/tx'),/Do not resubmit/)
+})
+test('RPC health will not accept a block-height regression within a session',async()=>{
+ const {createRpcClient}=await import('../docs/rpc-health.mjs')
+ const t=Date.parse('2026-12-11T10:00:00Z')
+ let height='1766300'
+ const client=createRpcClient({rpc:'https://primary.example',chainId:'onyx-1',minimumHeight:'1766192'},{now:()=>t,fetcher:async()=>({ok:true,json:async()=>({result:{node_info:{network:'onyx-1'},sync_info:{latest_block_height:height,latest_block_time:new Date(t).toISOString(),catching_up:false}}})})})
+ await client.select(true);height='1766299'
+ await assert.rejects(()=>client.select(true),/stale/)
+})

@@ -1,3 +1,5 @@
+import {deployment} from './deployment.mjs'
+import {rpcClient} from './rpc-health.mjs'
 const key = 'grant-rooms/theme'
 const media = matchMedia('(prefers-color-scheme: dark)')
 let preference = 'system'
@@ -16,6 +18,13 @@ window.addEventListener('storage', event => {
   if (event.key === key) { preference = ['system','light','dark'].includes(event.newValue) ? event.newValue : 'system'; apply() }
 })
 function mount() {
+  if(deployment.signingEnabled===false){
+    const banner=document.createElement('aside')
+    banner.className='release-preview-banner'
+    banner.setAttribute('role','status')
+    banner.textContent='Onyx V2 read-only preview. Testnet records only. Signing is disabled pending public verification.'
+    document.body.prepend(banner)
+  }
   const header = document.querySelector('.masthead-inner, .nav-inner')
   if (!header) return
   const label = document.createElement('label')
@@ -34,6 +43,20 @@ function mount() {
     apply()
   })
   label.append(span, select); header.append(label); apply()
+  const network=document.createElement('button')
+  network.type='button'; network.className='rpc-health-control'
+  network.textContent='Check network'
+  network.title='Verify the Onyx chain, block freshness and package availability'
+  const status=document.createElement('span')
+  status.className='rpc-health-status';status.setAttribute('role','status')
+  network.onclick=async()=>{
+    network.disabled=true; status.textContent='Checking...'
+    try{await rpcClient.select(true);status.textContent='Network verified';status.dataset.state='ready'}
+    catch{status.textContent='Network unavailable or stale';status.dataset.state='error'}
+    finally{network.disabled=false}
+  }
+  const health=document.createElement('div')
+  health.className='rpc-health-group';health.append(network,status);header.append(health)
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount)
 else mount()

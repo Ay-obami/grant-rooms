@@ -1,4 +1,5 @@
 import {deployment} from './deployment.mjs'
+import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
 import {address, recordId, micro, walletAccount, signOnyx, cliCommand, txHash, verifyAction} from './onyx-workspace.mjs'
 import {readRoom, readProgram} from './discovery.mjs'
 const $=id=>document.getElementById(id)
@@ -34,7 +35,7 @@ function fields(){const spec=operations[form.elements.operation.value];$('extra-
 for(const op of Object.keys(operations))form.elements.operation.add(new Option(op.replace(/([a-z])([A-Z])/g,'$1 $2'),op))
 form.elements.operation.onchange=fields;fields()
 const roomID=new URLSearchParams(location.search).get('room');if(roomID)form.elements.id.value=roomID
-$('release-status').textContent=deployment.lifecycle?'V2 governance actions enabled for '+deployment.version:'The public Onyx V1 deployment does not expose lifecycle controls. This candidate interface is disabled until a new V2 package is verified. Existing funds are not moved or upgraded.'
+$('release-status').textContent=deployment.lifecycle?(deployment.signingEnabled===false?'V2 governance review only: ':'V2 governance actions enabled for ')+deployment.version:'The public Onyx V1 deployment does not expose lifecycle controls. This candidate interface is disabled until a new V2 package is verified. Existing funds are not moved or upgraded.'
 if(deployment.lifecycle){
  try{pending=JSON.parse(localStorage.getItem(key)||'null')}catch{notice('Local storage is unavailable.')}
 }
@@ -56,8 +57,8 @@ form.onsubmit=e=>{e.preventDefault();run(async()=>{
  $('review').showModal()
 })}
 $('cancel').onclick=()=>$('review').close()
-$('cli').onclick=()=>run(async()=>{$('review').close();save(reviewed);notice('Review the command and verify its hash after signing.')})
+$('cli').onclick=()=>run(async()=>{$('review').close();assertSigningEnabled();save(reviewed);notice('Review the command and verify its hash after signing.')})
 async function verify(hash){const result=await verifyAction(hash,pending);save(null);notice(result.failed?'Onyx included and rejected the action; fees may apply.':'Confirmed on Onyx. Inspect the public ledger for committed state.')}
-$('sign').onclick=()=>run(async()=>{$('review').close();if(await walletAccount()!==reviewed.owner)throw Error('Switch to the reviewed signer.');save(reviewed);const result=await signOnyx(reviewed);if(result?.data?.hash){const hash=txHash(result.data.hash);save({...pending,hash});await verify(hash)}else if(result?.code===4000){save(null);notice('Signing canceled.')}else notice('No hash returned. Check wallet activity before retrying.')})
+$('sign').onclick=()=>run(async()=>{$('review').close();if(await walletAccount()!==reviewed.owner)throw Error('Switch to the reviewed signer.');await prepareSigning();save(reviewed);const result=await signOnyx(reviewed);if(result?.data?.hash){const hash=txHash(result.data.hash);save({...pending,hash});await verify(hash)}else if(result?.code===4000){save(null);notice('Signing canceled.')}else notice('No hash returned. Check wallet activity before retrying.')})
 $('verify').onclick=()=>run(async()=>{const hash=txHash($('hash').value);save({...pending,hash});await verify(hash)})
 $('clear').onclick=()=>run(async()=>{if(confirm('Check chain and wallet activity before clearing. Never blindly resubmit.'))save(null)})

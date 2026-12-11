@@ -1,4 +1,5 @@
 import {deployment} from './deployment.mjs'
+import {rpcClient} from './rpc-health.mjs'
 export const {chainId,rpc,realm,ledgerWeb} = deployment
 const maxInt = 9223372036854775807n
 const bech32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
@@ -119,13 +120,7 @@ export function txURL(hash) {
   return rpc + '/tx?' + new URLSearchParams({ hash: JSON.stringify(hash) })
 }
 
-export async function query(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(12000), cache: 'no-store' })
-  if (!response.ok) throw new Error('Onyx RPC is unavailable. Your draft is saved.')
-  const body = await response.json()
-  if (body.error || !body.result) throw new Error('Onyx did not find this result yet. Check the hash and retry.')
-  return body.result
-}
+export async function query(url) { return rpcClient.query(url) }
 
 export async function verifyAction(hash, action, attempts=4) {
   let last
@@ -184,15 +179,25 @@ export async function walletAccount() {
   return address(response.data.address)
 }
 
-export function signOnyx(action) {
+export function assertSigningEnabled() {
+  if(deployment.signingEnabled===false)throw Error('This V2 preview is read-only. Signing is disabled until the public acceptance gates pass.')
+}
+export async function prepareSigning() {
+  assertSigningEnabled()
+  return rpcClient.select(true)
+}
+export async function signOnyx(action) {
+  assertSigningEnabled()
+  const verifiedRPC=await rpcClient.select()
   return window.adena.DoContract({
     messages: [{ type: '/vm.m_call', value: { caller: action.owner, send: action.send,
       max_deposit: action.maxDeposit || '1000000ugnot', pkg_path: action.pkg || realm, func: action.func, args: action.args } }],
-    networkInfo: { chainId, rpcUrl: rpc },
+    networkInfo: { chainId, rpcUrl: verifiedRPC },
   })
 }
 
 export function cliCommand(action) {
+  if(deployment.signingEnabled===false)return 'Read-only preview: signing is disabled.'
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
   const args = action.args.map(value => ' -args ' + quote(value)).join('')
   const send = action.send ? ' -send ' + quote(action.send) : ''

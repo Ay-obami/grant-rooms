@@ -81,3 +81,9 @@ dialog { max-width:min(35rem,calc(100% - 1.5rem)); max-height:calc(100dvh - 2rem
   .budgets :is(th,td) { padding:.45rem .1rem; }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; transition:none!important; animation:none!important; } }
+/* Network status is deliberately opt-in; no background RPC polling. */
+.release-preview-banner{padding:.65rem 1rem;text-align:center;background:#5543d5;color:#fff;font-size:.85rem;font-weight:600}
+.rpc-health-group{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;max-width:100%}
+.rpc-health-control{min-height:44px;padding:.35rem .6rem;font:inherit;font-size:.75rem;border:1px solid currentColor;border-radius:.5rem;background:transparent;color:inherit;cursor:pointer}
+.rpc-health-status{font-size:.72rem;max-width:12rem;overflow-wrap:anywhere}
+.rpc-health-status[data-state="error"]{font-weight:700}

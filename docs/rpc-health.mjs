@@ -1,0 +1,81 @@
+
+import {deployment} from './deployment.mjs'
+
+// Only checked-in endpoints may be used. The latest alias is not a chain identity.
+export function createRpcClient(config, {fetcher=globalThis.fetch, now=()=>Date.now(), ttl=15000, timeout=8000}={}) {
+ const endpoints=[...new Set([config.rpc,...(config.rpcFallbacks||[])])]
+ const trusted=new Set(endpoints.map(x=>new URL(x).origin))
+ const healthy=new Map()
+ const checking=new Map()
+ let highest=BigInt(config.minimumHeight||0)
+ let preferred=config.rpc
+ const publicChain=config.chainId==='onyx-1'
+ const fail=msg=>new Error(msg)
+ async function raw(url){
+  let response
+  try{response=await fetcher(url,{signal:AbortSignal.timeout(timeout),cache:'no-store'})}
+  catch{throw fail('RPC connection timed out or is unavailable.')}
+  if(!response.ok)throw fail('RPC returned HTTP '+response.status+'.')
+  const body=await response.json()
+  if(body.error||!body.result)throw fail('RPC result is not available.')
+  return body.result
+ }
+ async function probe(endpoint,force=false){
+  if(!publicChain)return endpoint
+  const cached=healthy.get(endpoint)
+  if(!force&&cached&&now()-cached.time<ttl&&cached.height>=highest)return endpoint
+  if(checking.has(endpoint))return checking.get(endpoint)
+  const task=(async()=>{
+   const s=await raw(endpoint+'/status')
+   const sync=s.sync_info
+   if(s.node_info?.network!==config.chainId)throw fail('RPC is connected to the wrong chain.')
+   if(!sync||!/^[1-9]\d*$/.test(String(sync.latest_block_height)))throw fail('RPC block height is unavailable.')
+   const height=BigInt(sync.latest_block_height)
+   const age=now()-Date.parse(sync.latest_block_time)
+   if(sync.catching_up!==false||!Number.isFinite(age)||age>600000||age< -120000||height<highest)
+    throw fail('RPC node is stale or still synchronizing.')
+   // The candidate namespace must exist, not merely have a matching chain name.
+   if(config.requireLivePackages){
+    for(const pkg of [config.realm,config.vendor]){
+     const url=endpoint+'/abci_query?'+new URLSearchParams({path:'"vm/qpkgmeta_json"',data:JSON.stringify(btoa(pkg))})
+     const reply=(await raw(url)).response?.ResponseBase
+     if(!reply||reply.Error!==null||!reply.Data)throw fail('RPC cannot verify the deployed contracts.')
+     const meta=JSON.parse(atob(reply.Data))
+     if(meta.status!=='live'||meta.path!==pkg)throw fail('RPC does not recognize the deployed contracts.')
+    }
+   }
+   if(height<highest)throw fail('RPC height regressed during validation.')
+   highest=height>highest?height:highest
+   healthy.set(endpoint,{height,time:now()})
+   return endpoint
+  })()
+  checking.set(endpoint,task)
+  try{return await task}finally{checking.delete(endpoint)}
+ }
+ function candidates(){return [...new Set([preferred,...endpoints])]}
+ function unavailable(errors){return fail('Onyx network unavailable or stale. Your draft and pending transaction are preserved. Do not resubmit until verified. '+errors.join(' '))}
+ async function select(force=false){
+  const errors=[]
+  for(const endpoint of candidates()){
+   try{await probe(endpoint,force);preferred=endpoint;return endpoint}
+   catch(e){healthy.delete(endpoint);errors.push(e.message)}
+  }
+  throw unavailable(errors)
+ }
+ async function query(url){
+  const target=new URL(url)
+  if(!trusted.has(target.origin)||!['/abci_query','/block','/tx'].includes(target.pathname))throw fail('Untrusted RPC query.')
+  const errors=[]
+  for(const endpoint of candidates()){
+   try{
+    await probe(endpoint)
+    const result=await raw(endpoint+target.pathname+target.search)
+    preferred=endpoint
+    return result
+   }catch(e){healthy.delete(endpoint);errors.push(e.message)}
+  }
+  throw unavailable(errors)
+ }
+ return {query,select}
+}
+export const rpcClient=createRpcClient(deployment)

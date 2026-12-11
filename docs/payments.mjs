@@ -1,5 +1,6 @@
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
 import {deployment} from './deployment.mjs'
+import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, realm, recordId, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
 import { readInvoice, readRoom, readSettlement, settlementTransaction, vendor } from './onyx-payments.mjs'
 
@@ -277,13 +278,14 @@ $('connect-payment').onclick = () => run(async () => {
 $('review-payment').onclick = paymentReview
 $('payment-cancel').onclick = () => $('payment-review').close()
 $('payment-cli').onclick = () => {
-  try { stage(reviewed) } catch (error) { $('payment-review').close(); notice(error.message) }
+  try { assertSigningEnabled(); stage(reviewed) } catch (error) { $('payment-review').close(); notice(error.message) }
 }
 $('payment-wallet').onclick = () => {
   $('payment-review').close()
   run(async () => {
     const action = reviewed
     if (await walletAccount() !== action.owner) throw new Error('Switch Adena to the reviewed signer.')
+    await prepareSigning()
     stage(action)
     const response = await signOnyx(action)
     if (response?.data?.hash) {
@@ -314,7 +316,7 @@ $('payment-hash').onchange = () => {
   } catch { /* Verification reports invalid hashes explicitly. */ }
 }
 $('recover-payment').onclick=()=>run(async()=>{const result=await recoverAction(draft.action);if(result)await applyConfirmed(result,'');else notice('No committed operation found. Retry only using this same request key.',true)})
-$('retry-payment').onclick=()=>run(async()=>{const action=draft.action;if(!action?.requestKey)throw Error('No request key.');const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');change(next=>{next.action.rejected=false;next.action.hash=''});const response=await signOnyx(action);if(response?.data?.hash){const hash=txHash(response.data.hash);change(next=>{next.action.hash=hash});await verify(hash)}else notice('No hash returned. Keep the same request key.',true)})
+$('retry-payment').onclick=()=>run(async()=>{const action=draft.action;if(!action?.requestKey)throw Error('No request key.');assertSigningEnabled();const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');await prepareSigning();change(next=>{next.action.rejected=false;next.action.hash=''});const response=await signOnyx(action);if(response?.data?.hash){const hash=txHash(response.data.hash);change(next=>{next.action.hash=hash});await verify(hash)}else notice('No hash returned. Keep the same request key.',true)})
 $('clear-payment').onclick = () => {
   if (busy || !draft.action || (draft.action.requestKey&&!draft.action.rejected)) return
   if (!confirm('Check wallet activity and the public invoice first. A transaction may already have been included. Clear only the local pending record?')) return

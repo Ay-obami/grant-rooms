@@ -1,5 +1,6 @@
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
 import {deployment} from './deployment.mjs'
+import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
 import {readProgram, readProgramRoomID, readRoom, amountInput} from './discovery.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
 
@@ -345,7 +346,7 @@ $('add-one').onclick = () => addRooms(1)
 $('refresh').onclick = () => process(() => refresh())
 $('program-action').onclick = () => review('CreateProgram')
 $('cancel').onclick = () => $('review').close()
-$('sign-cli').onclick = () => { try { stage(reviewed) } catch (error) { $('review').close(); fail(error) } }
+$('sign-cli').onclick = () => { try { assertSigningEnabled(); stage(reviewed) } catch (error) { $('review').close(); fail(error) } }
 $('connect').onclick = () => process(async () => {
   if (!window.adena) throw new Error('Adena is unavailable in this browser. You can review the action and use gnokey.')
   const response = await window.adena.AddEstablish('Grant Rooms')
@@ -360,6 +361,7 @@ $('sign-wallet').onclick = () => {
   process(async () => {
     const action = reviewed
     if (await walletAccount() !== action.owner) throw new Error('Switch Adena to the reviewed funder account.')
+    await prepareSigning()
     stage(action)
     const response = await signOnyx(action)
     if (response?.data?.hash) {
@@ -391,7 +393,7 @@ $('verify').onclick = () => {
   })
 }
 $('recover-pending').onclick=()=>process(async()=>{const result=await recoverAction(draft.pending);if(result)await applyConfirmed(result,'');else say('No committed operation found. Keep the same request key when retrying.',true)})
-$('retry-pending').onclick=()=>process(async()=>{const action=draft.pending;if(!action?.requestKey)throw Error('No request key.');const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');change(()=>{draft.pending.rejected=false;draft.pending.hash='' });const response=await signOnyx(action);if(response?.data?.hash){const hash=txHash(response.data.hash);change(()=>{draft.pending.hash=hash});await verify(hash)}else say('No hash returned. Keep the same request key.',true)})
+$('retry-pending').onclick=()=>process(async()=>{const action=draft.pending;if(!action?.requestKey)throw Error('No request key.');assertSigningEnabled();const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');await prepareSigning();change(()=>{draft.pending.rejected=false;draft.pending.hash='' });const response=await signOnyx(action);if(response?.data?.hash){const hash=txHash(response.data.hash);change(()=>{draft.pending.hash=hash});await verify(hash)}else say('No hash returned. Keep the same request key.',true)})
 $('clear-pending').onclick = () => {
   if (busy || !draft.pending || (draft.pending.requestKey&&!draft.pending.rejected)) return
   if (!confirm('Only clear after checking wallet activity and the public ledger. A transaction may have already been included. Do not blindly resubmit. Clear the local pending record?')) return
