@@ -2,11 +2,12 @@
 export const deployment=Object.freeze({
   "version": "onyx-v2-preview",
   "chainId": "onyx-1",
-  "rpc": "https://rpc.latest.testnets.gno.land:443",
+  "rpc": "https://gno.rpc.testnet.cumulo.me",
   "rpcFallbacks": [
-    "https://rpc.onyx.testnets.gno.land:443"
+    "https://rpc.onyx.testnets.gno.land:443",
+    "https://rpc.latest.testnets.gno.land:443"
   ],
-  "minimumHeight": "1766192",
+  "minimumHeight": "1780438",
   "requireLivePackages": true,
   "realm": "gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantrooms",
   "vendor": "gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantvendor",
