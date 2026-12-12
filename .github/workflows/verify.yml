@@ -1,0 +1,46 @@
+name: Verify Grant Rooms
+on:
+  pull_request:
+  push:
+    branches: [main, product-hardening, release-gates-v2, v2-release-readiness, v2-readonly-preview]
+permissions:
+  contents: read
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: for module in docs/*.mjs; do node --check "$module"; done
+      - run: node --test tests/client.test.mjs
+  realms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests websocket-client
+      - run: bash scripts/bootstrap-gno.sh --onyx
+      - run: GRANT_ROOMS_GNO_VERSION=v1.8.1-rc.1 GRANT_ROOMS_BROWSER_V2=1 bash scripts/smoke-local.sh
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests websocket-client
+      - run: python3 scripts/browser-check.py --full-testnet
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build-v2-preview.mjs
+      - run: GRANT_DOCS_ROOT="$PWD/.tools/v2-preview/docs" python3 scripts/browser-check.py --offline-preview

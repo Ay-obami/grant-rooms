@@ -1,5 +1,7 @@
 # Grant Rooms
 
+> **Product hardening branch:** redesigned workspace, responsive theme system and read-only discovery against the existing Onyx V1 deployment. The candidate V2 financial contracts are not deployed. See [release notes](docs/product-hardening.md), [V2 acceptance protocol](docs/release-gates-v2.md) and [release manifest](docs/deployment.mjs).
+
 Give every grant its own treasury. Pay a vendor-issued invoice once and let the vendor and funder verify the same settlement.
 
 Grant Rooms is a solo Gnome Tavern project for Gno.land. In the campus walkthrough, Blue pays a vendor invoice from its own budget. Red keeps its balance, and the vendor’s receipt identifies which grant paid.
@@ -11,6 +13,9 @@ Grant Rooms is a solo Gnome Tavern project for Gno.land. In the campus walkthrou
 This repository contains the implementation spec, the program and room realm, and a reproducible local feasibility demo. The full product and public Onyx deployment are tracked in the [Gnome Tavern MVP milestone](https://github.com/Ay-obami/grant-rooms/milestone/1). December 16 is the internal delivery target.
 
 ## Run the local smoke test
+
+For the candidate contract suite, run `bash scripts/bootstrap-gno.sh --onyx` then `GRANT_ROOMS_GNO_VERSION=v1.8.1-rc.1 bash scripts/smoke-local.sh`. Run `node --test tests/client.test.mjs` for client tests and `python3 scripts/browser-check.py --live` for optional read-only browser checks (Chrome, requests and websocket-client).
+
 
 Use Linux x86_64 with Bash, Git, curl, Python 3, and GNU coreutils. The bootstrap pins Gno [`v1.8.0-rc.1`](https://github.com/gnolang/gno/releases/tag/v1.8.0-rc.1) at commit `fc79041f4cd1a7b3ed4b316dc5ac14162eb78730`, the release used by the Onyx feasibility work. It verifies the release binary checksums and stores the toolchain under the checkout’s ignored `.tools/` directory.
 

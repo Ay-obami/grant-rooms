@@ -1,6 +1,7 @@
 import { messageCall, query, readStruct, realm, recordId, rpc, txURL } from './onyx-workspace.mjs'
 
-export const vendor = realm.replace(/grantrooms$/, 'grantvendor')
+import {deployment} from './deployment.mjs'
+export const vendor = deployment.vendor
 const num = name => [name, 'number']
 const str = name => [name, 'text']
 

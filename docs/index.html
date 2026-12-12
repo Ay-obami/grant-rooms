@@ -12,6 +12,9 @@
   <link rel="stylesheet" href="./brand.css">
   <link rel="stylesheet" href="./landing.css">
   <script type="module" src="./landing.mjs"></script>
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+  <link rel="stylesheet" href="./product.css">
+  <script type="module" src="./theme.mjs"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -19,11 +22,12 @@
     <div class="wrap nav-inner">
       <a class="logo" href="./" aria-label="Grant Rooms home"><span class="mark" aria-hidden="true"></span>Grant Rooms</a>
       <nav aria-label="Main navigation">
+        <a href="./dashboard.html">Workspace</a>
         <a href="#workflow">How it works</a>
         <a href="#use-cases">Use cases</a>
         <a href="#questions">FAQ</a>
       </nav>
-      <a class="button nav-action" href="./setup.html">Open workspace <span class="arrow external" aria-hidden="true"></span></a>
+      <a class="button nav-action" href="./dashboard.html">Open workspace <span class="arrow external" aria-hidden="true"></span></a>
     </div>
   </header>
   <main id="main">
@@ -31,13 +35,13 @@
       <div class="wrap hero-grid">
         <div class="hero-copy">
           <p class="eyebrow">Grant budgets &amp; payments</p>
-          <h1 id="headline">Know which grant <span>paid each invoice.</span></h1>
-          <p class="lede">Give each grant its own treasury and spending limit. Managers pay vendor invoices from their assigned rooms, and funders can verify the payment from a shared receipt.</p>
+          <h1 id="headline">Every grant. <span>Accounted for.</span></h1>
+          <p class="lede">Separate grant budgets, give managers controlled spending authority, and verify every vendor payment against a shared public receipt.</p>
           <div class="actions">
-            <a class="button primary" href="./setup.html">Set up a program <span class="arrow" aria-hidden="true"></span></a>
-            <a class="button secondary" href="./payments.html?invoice=1&amp;room=1">Explore a live payment <span class="arrow external" aria-hidden="true"></span></a>
+            <a class="button primary" href="./setup.html">Create a program <span class="arrow" aria-hidden="true"></span></a>
+            <a class="button secondary" href="./payments.html?invoice=1&amp;room=1">Explore live records <span class="arrow external" aria-hidden="true"></span></a>
           </div>
-          <p class="network-note">Runs on Gno’s Onyx testnet. View public records without a wallet.</p>
+          <p class="network-note">Onyx testnet · Public records, no wallet required.</p>
         </div>
 
         <section class="preview" aria-labelledby="preview-title">
@@ -47,8 +51,8 @@
           </div>
           <div class="preview-main">
             <div class="preview-heading">
-              <div><p class="preview-label">Campus example</p><h2 id="preview-title">OAU Campus Grants</h2></div>
-              <a class="preview-link" href="https://onyx.testnets.gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantviews:program/1">View program <span class="arrow external" aria-hidden="true"></span></a>
+              <div><p class="preview-label">Campus example</p><h2 id="preview-title">Campus Innovation Grants</h2></div>
+              <a class="preview-link" href="https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/1">View program <span class="arrow external" aria-hidden="true"></span></a>
             </div>
             <div class="switcher" aria-label="Program preview" hidden>
               <button type="button" id="budget-tab" aria-controls="budget-panel">Budgets</button>
@@ -56,25 +60,25 @@
             </div>
             <div id="budget-panel" class="preview-panel">
               <table class="budgets">
-                <caption>Balances after invoice AV-104, in test GNOT</caption>
+                <caption>Verified snapshot after invoice AV-104-V2 · test GNOT</caption>
                 <thead><tr><th scope="col">Grant room</th><th scope="col">Funded</th><th scope="col">Available</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row"><span class="room-icon blue" aria-hidden="true">B</span> Blue Grant</th><td>5.00</td><td><strong>4.00</strong></td></tr>
-                  <tr><th scope="row"><span class="room-icon red" aria-hidden="true">R</span> Red Grant</th><td>5.00</td><td><strong>5.00</strong></td></tr>
+                  <tr><th scope="row"><span class="room-icon blue" aria-hidden="true">B</span> Blue Team</th><td>5.00</td><td><strong>4.00</strong></td></tr>
+                  <tr><th scope="row"><span class="room-icon red" aria-hidden="true">R</span> Red Team</th><td>5.00</td><td><strong>5.00</strong></td></tr>
                 </tbody>
               </table>
             </div>
             <div id="receipt-panel" class="preview-panel">
               <dl class="receipt-details">
-                <div><dt>Invoice</dt><dd>AV-104</dd></div>
-                <div><dt>Paying grant</dt><dd>Blue Grant</dd></div>
+                <div><dt>Invoice</dt><dd>AV-104-V2</dd></div>
+                <div><dt>Paying grant</dt><dd>Blue Team</dd></div>
                 <div><dt>Vendor received</dt><dd>1 test GNOT</dd></div>
-                <div><dt>Confirmed block</dt><dd>1,706,862</dd></div>
+                <div><dt>Confirmed block</dt><dd>1,765,951</dd></div>
               </dl>
             </div>
             <a class="receipt-link" href="./payments.html?invoice=1&amp;room=1">
               <span class="receipt-icon" aria-hidden="true">✓</span>
-              <span><strong>Invoice AV-104 settled</strong><small>Blue paid 1 test GNOT to the vendor</small></span>
+              <span><strong>Invoice AV-104-V2 settled</strong><small>Blue paid 1 test GNOT to the vendor</small></span>
               <span class="receipt-arrow arrow external" aria-hidden="true"></span>
             </a>
           </div>
@@ -86,7 +90,7 @@
       <div class="section-head">
         <p class="eyebrow">How it works</p>
         <h2 id="workflow-title">From budget to receipt.</h2>
-        <p>A clear handoff between the people who allocate funds, manage grants, and get paid.</p>
+        <p>Clear responsibilities for funders, managers and vendors.</p>
       </div>
       <div class="workflow-grid">
         <article class="workflow-card">
@@ -98,13 +102,13 @@
         </article>
         <article class="workflow-card">
           <div class="card-visual invoice-visual" aria-hidden="true">
-            <div class="invoice-paper"><span>Invoice AV-104</span><strong>1.00 GNOT</strong><span>Assigned to Blue Grant</span></div>
+            <div class="invoice-paper"><span>Invoice AV-104-V2</span><strong>1.00 GNOT</strong><span>Assigned to Blue Team</span></div>
           </div>
           <div class="card-copy"><p class="role">Vendor and manager</p><h3>Review and pay</h3><p>The vendor specifies the amount and paying room. The assigned manager reviews the exact terms before signing the payment.</p></div>
         </article>
         <article class="workflow-card">
           <div class="card-visual receipt-visual" aria-hidden="true">
-            <div class="receipt-paper"><span class="receipt-icon">✓</span><span><strong>Settlement confirmed</strong><small>Blue Grant · AV-104</small></span></div>
+            <div class="receipt-paper"><span class="receipt-icon">✓</span><span><strong>Settlement confirmed</strong><small>Blue Team · AV-104-V2</small></span></div>
           </div>
           <div class="card-copy"><p class="role">Funder and vendor</p><h3>Verify the receipt</h3><p>Open one record showing which treasury paid, who received the funds, and the confirmed transaction.</p></div>
         </article>
@@ -131,11 +135,11 @@
         <div>
           <p class="eyebrow">Onyx case study</p>
           <h2 id="evidence-title">One payment. Two separate budgets.</h2>
-          <p>Blue and Red started with 5 test GNOT each. Blue paid a 1 test GNOT invoice, and Red stayed at 5. A payment from the wrong room was rejected.</p>
+          <p>Blue and Red started with 5 test GNOT each. Blue paid a 1 test GNOT invoice, and Red stayed at 5. A wrong-room payment was rejected during transaction simulation.</p>
         </div>
         <div class="evidence-links">
           <a href="./payments.html?invoice=1&amp;room=1"><span><strong>Inspect the paid invoice</strong><small>See the vendor, paying treasury, and amount</small></span><span class="arrow external" aria-hidden="true"></span></a>
-          <a href="https://rpc.onyx.testnets.gno.land/tx?hash=%22xvBtvWLqmumN5ZVUToDUceUWE8jHMuupQxvnAOCy3Sk%3D%22"><span><strong>Inspect the rejected transaction</strong><small>See the wrong-room rejection on Onyx</small></span><span class="arrow external" aria-hidden="true"></span></a>
+          <a href="https://gno.rpc.testnet.cumulo.me/tx?hash=%22YjCRII15a9VCKl9Hu9TtDYIrrPEj3V%2BXDU5%2B4jEtdSU%3D%22"><span><strong>Inspect the confirmed settlement</strong><small>View the recorded Onyx transaction</small></span><span class="arrow external" aria-hidden="true"></span></a>
         </div>
       </div>
     </section>
@@ -144,16 +148,16 @@
       <div class="section-head"><h2 id="faq-title">Frequently asked questions</h2></div>
       <div class="questions">
         <details><summary>What is a grant room?</summary><p>It is a dedicated budget and native Gno treasury address with an assigned manager. Funders can track planned, funded, spent, and available amounts for each room.</p></details>
-        <details><summary>Who can pay an invoice?</summary><p>The manager assigned to the invoice’s room can authorize payment. The app checks the room, vendor, and exact amount before committing a receipt.</p></details>
-        <details><summary>Do I need a wallet?</summary><p>Public programs, invoices, and receipts are readable in your browser. To create a program, fund a room, issue an invoice, or pay a vendor, the workspace offers an Adena handoff and a gnokey command.</p></details>
-        <details><summary>Can I use real funds?</summary><p>Grant Rooms currently runs on the Onyx testnet with test GNOT.</p></details>
+        <details><summary>Who can pay an invoice?</summary><p>The manager assigned to the invoice’s room can authorize payment. The contract checks the room, vendor and exact amount before settlement. Configured approval thresholds also apply.</p></details>
+        <details><summary>Do I need a wallet?</summary><p>Public programs, invoices, and receipts are readable in your browser. Connect Adena on Onyx to create programs, fund rooms, issue or pay invoices, and manage permissions.</p></details>
+        <details><summary>Can I use real funds?</summary><p>No. This is a testnet preview. Use only test GNOT.</p></details>
       </div>
     </section>
 
     <section class="ending" aria-labelledby="ending-title">
       <div class="wrap ending-inner">
-        <div><h2 id="ending-title">Start with one grant.</h2><p>Create a program, set its first budget, and see how the funds are tracked.</p></div>
-        <a class="button primary" href="./setup.html">Set up a program <span class="arrow" aria-hidden="true"></span></a>
+        <div><h2 id="ending-title">Start with one grant.</h2><p>Explore a public program or create a test program.</p></div>
+        <a class="button primary" href="./setup.html">Create a program <span class="arrow" aria-hidden="true"></span></a>
       </div>
     </section>
   </main>

@@ -1,7 +1,7 @@
-export const chainId = 'onyx-1'
-export const rpc = 'https://rpc.onyx.testnets.gno.land:443'
-export const realm = 'gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantrooms'
-export const ledgerWeb = 'https://onyx.testnets.gno.land/' + realm.slice('gno.land/'.length).replace(/grantrooms$/, 'grantviews')
+import {deployment} from './deployment.mjs'
+import {freshWalletAccount,buildContractRequest,requestContract} from './adena.mjs'
+import {rpcClient} from './rpc-health.mjs'
+export const {chainId,rpc,realm,ledgerWeb} = deployment
 const maxInt = 9223372036854775807n
 const bech32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 const text = new TextDecoder('utf-8', { fatal: true })
@@ -108,12 +108,12 @@ export function matchedReceipt(result, action) {
   const receipt = result.tx_result?.ResponseBase
   if (!receipt || !/^[1-9]\d*$/.test(result.height)) throw new Error('Onyx has not confirmed this action yet.')
   if (receipt.Error !== null) return { failed: true }
-  if (action.func === 'PayInvoice') return { failed: false }
+  if (['PayInvoice','VoidInvoice','FreezeRoom','UnfreezeRoom','ProposeManager','CancelManagerProposal','AcceptManager','ProposeProgramOwner','CancelProgramOwnerProposal','AcceptProgramOwner','SetApprovalThreshold','ApproveInvoice','RevokeInvoiceApproval','RequestRoomClose','ApproveRoomClose','CancelRoomClose','CloseRoom','SweepClosedRoom'].includes(action.func)) return { failed: false }
   const output = text.decode(bytes(receipt.Data || ''))
   const match = /^\((\d+) int64\)/.exec(output)
   if (!match) throw new Error('The confirmed transaction did not return the expected record or balance.')
   const treasury = /\("(g1[0-9a-z]{38})" \.uverse\.address\)/.exec(output)?.[1]
-  if (action.func === 'AddRoom') address(treasury || '')
+  if (['AddRoom','AddRoomOnce'].includes(action.func)) address(treasury || '')
   return { id: match[1], treasury }
 }
 
@@ -121,18 +121,21 @@ export function txURL(hash) {
   return rpc + '/tx?' + new URLSearchParams({ hash: JSON.stringify(hash) })
 }
 
-export async function query(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(12000), cache: 'no-store' })
-  if (!response.ok) throw new Error('Onyx RPC is unavailable. Your draft is saved.')
-  const body = await response.json()
-  if (body.error || !body.result) throw new Error('Onyx did not find this result yet. Check the hash and retry.')
-  return body.result
-}
+export async function query(url) { return rpcClient.query(url) }
 
-export async function verifyAction(hash, action) {
-  const result = await query(txURL(hash))
-  if (result.hash !== hash) throw new Error('Onyx returned a different transaction hash.')
-  return matchedReceipt(result, action)
+export async function verifyAction(hash, action, attempts=4) {
+  let last
+  for(let i=0;i<attempts;i++){
+    let result
+    try { result=await query(txURL(hash)) } catch(error) {
+      last=error
+      if(i+1<attempts)await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**i,4000)))
+      continue
+    }
+    if(result.hash!==hash)throw new Error('Onyx returned a different transaction hash.')
+    return matchedReceipt(result,action)
+  }
+  throw new Error('Confirmation not available yet. Keep the hash and retry verification; do not submit again.',{cause:last})
 }
 
 export function recordId(input) {
@@ -142,14 +145,18 @@ export function recordId(input) {
 }
 
 export async function readStruct(pkg, method, id, type, fields) {
-  const expression = pkg + '.' + method + '(' + recordId(id) + ')'
+  return readStructArgs(pkg,method,[recordId(id)],type,fields)
+}
+
+export async function readStructArgs(pkg,method,args,type,fields) {
+  const expression = pkg + '.' + method + '(' + args.join(',') + ')'
   const source = rpc + '/abci_query?' + new URLSearchParams({
     path: '"vm/qeval_json"', data: JSON.stringify(btoa(expression)),
   })
   const response = (await query(source)).response.ResponseBase
   if (response.Error !== null) throw new Error('Onyx could not read this record. Check its ID and try again.')
   const value = JSON.parse(text.decode(bytes(response.Data))).results?.[0]
-  if (value?.T.ID !== pkg + '.' + type || value.V.Fields.length !== fields.length) {
+  if (value?.T?.ID !== pkg + '.' + type || !Array.isArray(value?.V?.Fields) || value.V.Fields.length !== fields.length) {
     throw new Error('Onyx returned an unexpected ' + type + ' record.')
   }
   return Object.fromEntries(fields.map(([name, kind], index) => {
@@ -166,26 +173,35 @@ export function roomBalance(id) {
 }
 
 export async function walletAccount() {
-  if (!window.adena) throw new Error('Adena is unavailable in this browser. You can use gnokey from the action review.')
-  const response = await window.adena.GetAccount()
-  if (response?.code !== 0) throw new Error(response?.message || 'Connect your Adena wallet first.')
-  if (response.data?.chainId !== chainId) throw new Error('Switch Adena to Onyx (onyx-1) before signing.')
-  return address(response.data.address)
+  return address(await freshWalletAccount())
 }
 
-export function signOnyx(action) {
-  return window.adena.DoContract({
-    messages: [{ type: '/vm.m_call', value: { caller: action.owner, send: action.send,
-      max_deposit: '1000000ugnot', pkg_path: action.pkg || realm, func: action.func, args: action.args } }],
-    networkInfo: { chainId, rpcUrl: rpc },
-  })
+export function assertSigningEnabled() {
+  if(deployment.signingEnabled===false)throw Error('This V2 preview is read-only. Signing is disabled until the public acceptance gates pass.')
+}
+export async function prepareSigning() {
+  assertSigningEnabled()
+  return rpcClient.select(true)
+}
+export async function signOnyx(action,{onStatus=()=>{},beforeRequest=()=>{}}={}) {
+  assertSigningEnabled()
+  if(deployment.walletQA && ((action.pkg||realm)!==realm || action.func!=='CreateProgramOnce' || action.send || !action.args[0].startsWith('Adena QA')))throw Error('Wallet QA permits only a new program named Adena QA... with no attached funds.')
+  onStatus('Checking Onyx and your active Adena account in parallel...')
+  const [verifiedRPC,activeAccount]=await Promise.all([rpcClient.select(true),walletAccount()])
+  if(activeAccount!==action.owner)throw Error('Connected account changed; reopen the review.')
+  if(typeof window.adena?.DoContract!=='function')throw Error('Adena signing API unavailable.')
+  const request=buildContractRequest(action,realm,chainId,verifiedRPC)
+  beforeRequest()
+  return requestContract(request,{onStatus})
 }
 
 export function cliCommand(action) {
+  if(deployment.signingEnabled===false)return 'Read-only preview: signing is disabled.'
+  if(deployment.walletQA)return 'Wallet QA: use the Adena extension only.'
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
   const args = action.args.map(value => ' -args ' + quote(value)).join('')
   const send = action.send ? ' -send ' + quote(action.send) : ''
   return 'gnokey maketx call -chainid ' + chainId + ' -remote ' + rpc +
     ' -pkgpath ' + (action.pkg || realm) + ' -func ' + action.func + args + send +
-    ' -gas-wanted 16000000 -gas-fee 100000ugnot -max-deposit 1000000ugnot -simulate test ' + quote(action.owner)
+    ' -gas-wanted ' + (action.gasWanted||'16000000') + ' -gas-fee ' + (action.gasFee||'100000ugnot') + ' -max-deposit ' + (action.maxDeposit||'1000000ugnot') + ' -simulate test ' + quote(action.owner)
 }
