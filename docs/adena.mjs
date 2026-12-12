@@ -1,4 +1,5 @@
 import {deployment} from './deployment.mjs'
+import {rpcClient} from './rpc-health.mjs'
 
 export function walletError(response, fallback='Adena did not return a usable response.') {
   const type=typeof response?.type==='string'?response.type:''
@@ -24,17 +25,33 @@ export function describeAccount(response,chainId=deployment.chainId) {
 }
 let snapshot={state:'checking',message:'Checking wallet...'}
 let activeRead=null
+let balanceGeneration=0
 let connecting=false
 let signing=false
 export function getWalletSnapshot(){return {...snapshot}}
 function emit(next){snapshot=next;if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('grant-wallet-state',{detail:getWalletSnapshot()}));return getWalletSnapshot()}
 function api(){return typeof window!=='undefined'?window.adena:null}
 function timeout(p,ms=10000){let t;return Promise.race([Promise.resolve(p),new Promise((_,reject)=>{t=setTimeout(()=>reject(Error('Adena did not respond. Open and unlock the extension, then refresh.')),ms)})]).finally(()=>clearTimeout(t))}
+async function updateBalance(account,generation){
+  if(account.state!=='connected')return
+  try{
+    const url=deployment.rpc+'/abci_query?'+new URLSearchParams({path:JSON.stringify('bank/balances/'+account.address)})
+    const reply=(await rpcClient.query(url)).response?.ResponseBase
+    if(!reply||reply.Error!==null||typeof reply.Data!=='string')throw Error('Balance unavailable')
+    const coins=JSON.parse(atob(reply.Data))
+    if(typeof coins!=='string')throw Error('Unexpected balance format')
+    const amount=coins.split(',').map(x=>x.trim()).find(x=>/^\d+ugnot$/.test(x))
+    const native=amount?amount.slice(0,-5):'0'
+    if(generation===balanceGeneration&&snapshot.state==='connected'&&snapshot.address===account.address)emit({...snapshot,native})
+  }catch{
+    if(generation===balanceGeneration&&snapshot.state==='connected'&&snapshot.address===account.address)emit({...snapshot,native:null})
+  }
+}
 export async function refreshWallet({force=false}={}) {
   if(signing&&!force)return getWalletSnapshot()
   if(activeRead)return activeRead
   if(!api()?.GetAccount)return emit({state:'missing',message:'Adena extension not detected.'})
-  activeRead=(async()=>{try{return emit(describeAccount(await timeout(api().GetAccount())))}catch(e){return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
+  activeRead=(async()=>{try{const account=describeAccount(await timeout(api().GetAccount()));const generation=++balanceGeneration;const next=emit({...account,native:null});void updateBalance(account,generation);return next}catch(e){++balanceGeneration;return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
   try{return await activeRead}finally{activeRead=null}
 }
 export async function connectWallet() {
