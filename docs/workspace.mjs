@@ -98,6 +98,7 @@ function render() {
     form.elements[name].disabled = locked || Boolean(draft.programId)
   }
   $('connect').disabled = locked
+  $('retry-pending').textContent='Review saved request'
   const wallet=getWalletSnapshot(); $('connect').textContent=wallet.state==='connected'?'Use connected wallet':'Connect Adena'
   $('new-program').disabled = locked
   $('next-room').disabled=locked||!draft.programId||!draft.rooms.some(room=>!room.id)
@@ -130,7 +131,8 @@ function render() {
     $('recover-pending').hidden = !pending.requestKey
     $('recover-pending').disabled=busy
     $('retry-pending').hidden=!pending.requestKey
-    $('retry-pending').disabled=busy
+    $('retry-pending').disabled=busy||Boolean(pending.hash)
+    $('verify').disabled=busy||!pending.hash
     link($('pending-link'), pending.hash && txURL(pending.hash))
   }
 }
@@ -173,9 +175,10 @@ function review(func, index) {
 }
 function showReview(action){
     reviewed=action
-    $('review-label').textContent = reviewed.title
+    $('review-label').textContent = draft.pending ? 'Retry saved request: '+reviewed.title : reviewed.title
+    $('sign-wallet').textContent=draft.pending?'Retry with Adena':'Sign with Adena'
     $('review-details').replaceChildren()
-    for (const [term, value] of [...reviewed.details, ['Funder', reviewed.owner], ['Network', chainId]]) {
+    for (const [term, value] of [...reviewed.details, ['Funder', reviewed.owner], ['Network', chainId], ...(reviewed.requestKey?[['Request key',reviewed.requestKey]]:[])]) {
       const name = document.createElement('dt')
       const data = document.createElement('dd')
       name.textContent = term
@@ -357,30 +360,58 @@ $('connect').onclick = () => process(async () => {
   if(draft.owner!==owner)throw Error('The connected wallet differs from this program owner.')
   say('Adena is connected to Onyx.')
 })
-$('sign-wallet').onclick = () => {
-  $('review').close()
-  process(async () => {
-    const action = reviewed
-    if(deployment.walletQA&&(action.func!=='CreateProgramOnce'||!action.args[0].startsWith('Adena QA')||action.send))throw Error('Use a fresh program named Adena QA... for this test.')
-    say('Preparing Adena signing request...')
-    const response=await signOnyx(action,{beforeRequest:()=>stage(action),onStatus:message=>say(message,Boolean(draft.pending))})
-    if (response?.data?.hash) {
-      const hash = txHash(response.data.hash)
-      change(() => { Object.assign(draft.pending, { hash, walletHash: true }) })
-      await verify(hash)
-    } else if (isCanceled(response)) {
-      change(() => { draft.pending = null })
+async function signReviewed(action) {
+  if(deployment.walletQA&&(action.func!=='CreateProgramOnce'||!action.args[0].startsWith('Adena QA')||action.send))throw Error('Use a fresh program named Adena QA... for this test.')
+  const current=load()
+  if(JSON.stringify(current)!==JSON.stringify(draft))throw Error('Workspace changed in another tab. Reload this tab before signing.')
+  const retry=Boolean(draft.pending)
+  if(retry && (action.requestKey!==draft.pending.requestKey||JSON.stringify(action.args)!==JSON.stringify(draft.pending.args)||action.owner!==draft.pending.owner||action.func!==draft.pending.func||action.send!==draft.pending.send))throw Error('Saved request changed. Recover and review it again.')
+  if(retry){
+    say('Checking whether your saved request has already committed...',true)
+    const existing=await recoverAction(action)
+    if(existing)return applyConfirmed(existing,'')
+    if(action.hash)throw Error('This request already has a transaction hash. Verify it instead of signing again.')
+  }
+  say('Preparing Adena signing request...',retry)
+  const response=await signOnyx(action,{beforeRequest:()=>{
+    if(JSON.stringify(load())!==JSON.stringify(draft))throw Error('Workspace changed in another tab. Reload before signing.')
+    if(retry)change(()=>{draft.pending.rejected=false;draft.pending.hash=''})
+    else stage(action)
+  },onStatus:message=>say(message,Boolean(draft.pending))})
+  if(response?.data?.hash){
+    const hash=txHash(response.data.hash)
+    change(()=>{Object.assign(draft.pending,{hash,walletHash:true})})
+    say('Transaction hash received. Verifying on Onyx...',true)
+    await verify(hash)
+  }else if(isCanceled(response)){
+    if(retry){
+      say('Adena canceled the approval. No new payment or program was submitted by this attempt. The saved request is available to review again.',true)
+    }else{
+      change(()=>{draft.pending=null})
       say('Signing was canceled. Your draft is saved.');say('',true)
-    } else {
-      say('Adena returned no transaction hash. Check the wallet activity before clearing this action.', true)
     }
+  }else say('Adena returned no transaction hash. Keep the saved request and check wallet activity before retrying.',true)
+}
+$('sign-wallet').onclick=()=>{
+  const action=reviewed
+  $('review').close()
+  process(async()=>{
+    if(!action)throw Error('Review the request before signing.')
+    if(navigator.locks?.request){
+      await navigator.locks.request(storageKey+'/signing',{ifAvailable:true},async lock=>{
+        if(!lock)throw Error('Another Grant Rooms tab is handling a wallet request. Check that tab and Adena before retrying.')
+        await signReviewed(action)
+      })
+    }else await signReviewed(action)
   })
 }
 $('pending-hash').addEventListener('change', () => {
   try {
     const value = $('pending-hash').value.trim()
     change(() => { draft.pending.hash = value ? txHash(value) : '' })
-    $('clear-pending').disabled = busy
+    $('clear-pending').disabled = busy || Boolean(draft.pending.requestKey&&!draft.pending.rejected)
+    $('verify').disabled=busy||!draft.pending.hash
+    $('retry-pending').disabled=busy||Boolean(draft.pending.hash)
     link($('pending-link'), draft.pending.hash && txURL(draft.pending.hash))
   } catch { /* Verification reports invalid hashes explicitly. */ }
 })
@@ -392,8 +423,18 @@ $('verify').onclick = () => {
     await verify(hash)
   })
 }
-$('recover-pending').onclick=()=>process(async()=>{const result=await recoverAction(draft.pending);if(result)await applyConfirmed(result,'');else say('No committed operation found. Keep the same request key when retrying.',true)})
-$('retry-pending').onclick=()=>process(async()=>{const action=draft.pending;if(!action?.requestKey)throw Error('No request key.');assertSigningEnabled();const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');say('Checking the saved request before signing...',true);const response=await signOnyx(action,{beforeRequest:()=>change(()=>{draft.pending.rejected=false;draft.pending.hash=''}),onStatus:m=>say(m,true)});if(response?.data?.hash){const hash=txHash(response.data.hash);change(()=>{draft.pending.hash=hash});await verify(hash)}else if(isCanceled(response)){say('Retry canceled. Original pending request retained for recovery.',true)}else say('No hash returned. Keep the same request key.',true)})
+$('recover-pending').onclick=()=>process(async()=>{const result=await recoverAction(draft.pending);if(result)await applyConfirmed(result,'');else say('No transaction committed for this request. This is expected after cancellation. Use Review saved request to retry safely.',true)})
+$('retry-pending').onclick=()=>process(async()=>{
+  const action=draft.pending
+  if(!action?.requestKey)throw Error('No saved request key.')
+  assertSigningEnabled()
+  if(action.hash)throw Error('Verify the existing transaction hash instead of retrying.')
+  say('Checking saved request on Onyx...',true)
+  const existing=await recoverAction(action)
+  if(existing)return applyConfirmed(existing,'')
+  say('No committed program found. Review the saved request, then approve or cancel it in Adena.',true)
+  showReview(structuredClone(action))
+})
 $('clear-pending').onclick = () => {
   if (busy || !draft.pending || (draft.pending.requestKey&&!draft.pending.rejected)) return
   if (!confirm('Only clear after checking wallet activity and the public ledger. A transaction may have already been included. Do not blindly resubmit. Clear the local pending record?')) return
