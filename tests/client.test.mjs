@@ -113,3 +113,40 @@ test('missing package after a healthy preflight triggers read failover',async()=
  assert.equal(await client.select(true),primary)
  assert.equal((await client.query(primary+'/abci_query')).response.ResponseBase.Data,'ok')
 })
+
+test('Slow primary does not block a verified healthy fallback',async()=>{
+ const {createRpcClient}=await import('../docs/rpc-health.mjs')
+ const t=Date.parse('2026-12-11T10:00:00Z')
+ const primary='https://primary.example',backup='https://backup.example'
+ let finishPrimary
+ const blocked=new Promise(resolve=>{finishPrimary=resolve})
+ const result={node_info:{network:'onyx-1'},sync_info:{latest_block_height:'1766300',latest_block_time:new Date(t).toISOString(),catching_up:false}}
+ const ok={ok:true,json:async()=>({result})}
+ const client=createRpcClient({rpc:primary,rpcFallbacks:[backup],chainId:'onyx-1'},{now:()=>t,hedgeDelay:10,fetcher:async url=>new URL(url).origin===primary?blocked:ok})
+ try{
+  assert.equal(await client.select(true),backup)
+  assert.equal(await client.select(),backup)
+ }finally{finishPrimary(ok)}
+})
+test('Both contract checks start together and are required before selection',async()=>{
+ const {createRpcClient}=await import('../docs/rpc-health.mjs')
+ const t=Date.parse('2026-12-11T10:00:00Z')
+ const rpc='https://primary.example',realm='gno.land/r/test/rooms',vendor='gno.land/r/test/vendor'
+ const callbacks=[]
+ const ok=result=>({ok:true,json:async()=>({result})})
+ const client=createRpcClient({rpc,chainId:'onyx-1',requireLivePackages:true,realm,vendor},{now:()=>t,fetcher:async url=>{
+  const u=new URL(url)
+  if(u.pathname==='/status')return ok({node_info:{network:'onyx-1'},sync_info:{latest_block_height:'1766300',latest_block_time:new Date(t).toISOString(),catching_up:false}})
+  const pkg=atob(JSON.parse(u.searchParams.get('data')))
+  return new Promise(resolve=>callbacks.push(()=>resolve(ok({response:{ResponseBase:{Error:null,Data:btoa(JSON.stringify({path:pkg,status:'live'}))}}}))))
+ }})
+ let complete=false
+ const pending=client.select(true).then(r=>{complete=true;return r})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(callbacks.length,2)
+ callbacks[0]()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(complete,false)
+ callbacks[1]()
+ assert.equal(await pending,rpc)
+})

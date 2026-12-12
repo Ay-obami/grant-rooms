@@ -25,6 +25,8 @@ export function describeAccount(response,chainId=deployment.chainId) {
 }
 let snapshot={state:'checking',message:'Waiting for Adena to initialize...'}
 let activeRead=null
+let lastWalletReadAt=0
+let prewarmed=false
 let balanceGeneration=0
 let connecting=false
 let signing=false
@@ -50,8 +52,10 @@ async function updateBalance(account,generation){
 export async function refreshWallet({force=false}={}) {
   if(signing&&!force)return getWalletSnapshot()
   if(activeRead)return activeRead
+  if(!force&&lastWalletReadAt&&Date.now()-lastWalletReadAt<5000)return getWalletSnapshot()
   if(!api()?.GetAccount)return emit({state:'missing',message:'Adena extension not detected.'})
-  activeRead=(async()=>{try{const account=describeAccount(await timeout(api().GetAccount()));const generation=++balanceGeneration;const previous=snapshot.state==='connected'&&account.state==='connected'&&snapshot.address===account.address&&snapshot.chainId===account.chainId?snapshot.native:null;const next=emit({...account,native:previous,balanceChecking:account.state==='connected'});void updateBalance(account,generation);return next}catch(e){++balanceGeneration;return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
+  const start=performance.now()
+  activeRead=(async()=>{try{const account=describeAccount(await timeout(api().GetAccount()));lastWalletReadAt=Date.now();const generation=++balanceGeneration;const previous=snapshot.state==='connected'&&account.state==='connected'&&snapshot.address===account.address&&snapshot.chainId===account.chainId?snapshot.native:null;const next=emit({...account,accountLatencyMs:Math.round(performance.now()-start),native:previous,balanceChecking:account.state==='connected'});void updateBalance(account,generation);return next}catch(e){++balanceGeneration;return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
   try{return await activeRead}finally{activeRead=null}
 }
 export async function connectWallet() {
@@ -93,7 +97,7 @@ export async function requestContract(request,{onStatus=()=>{}}={}){
 }
 // Detect delayed extension injection quickly, without repeated account RPCs.
 export function walletProbeDelay(hasProvider,elapsed){
-  return hasProvider?15000:elapsed<10000?250:elapsed<30000?1000:5000
+  return hasProvider?30000:elapsed<10000?250:elapsed<30000?1000:5000
 }
 export function watchWallet(){
   let registered=null,timer=null
@@ -106,6 +110,7 @@ export function watchWallet(){
     clearTimeout(timer)
     if(document.hidden){return}
     const provider=api()
+    if(provider?.GetAccount&&!prewarmed){prewarmed=true;void rpcClient.select().catch(()=>{})}
     if(provider?.GetAccount && provider!==registered){
       registered=provider
       if(typeof provider.On==='function'){

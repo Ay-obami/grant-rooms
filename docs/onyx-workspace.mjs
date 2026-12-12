@@ -186,10 +186,9 @@ export async function prepareSigning() {
 export async function signOnyx(action,{onStatus=()=>{},beforeRequest=()=>{}}={}) {
   assertSigningEnabled()
   if(deployment.walletQA && ((action.pkg||realm)!==realm || action.func!=='CreateProgramOnce' || action.send || !action.args[0].startsWith('Adena QA')))throw Error('Wallet QA permits only a new program named Adena QA... with no attached funds.')
-  onStatus('Checking Onyx RPC and deployed contracts...')
-  const verifiedRPC=await rpcClient.select(true)
-  onStatus('Checking the active Adena account...')
-  if(await walletAccount()!==action.owner)throw Error('Connected account changed; reopen the review.')
+  onStatus('Checking Onyx and your active Adena account in parallel...')
+  const [verifiedRPC,activeAccount]=await Promise.all([rpcClient.select(true),walletAccount()])
+  if(activeAccount!==action.owner)throw Error('Connected account changed; reopen the review.')
   if(typeof window.adena?.DoContract!=='function')throw Error('Adena signing API unavailable.')
   const request=buildContractRequest(action,realm,chainId,verifiedRPC)
   beforeRequest()

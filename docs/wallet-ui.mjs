@@ -10,7 +10,7 @@ export function mountWallet(header) {
   function paint(state){
     panel.dataset.state=state.state
     q('wallet-state').textContent=({connected:'Wallet connected',locked:'Wallet locked',disconnected:'Wallet not connected',missing:'Waiting for Adena','wrong-network':'Wrong network',checking:'Connecting wallet...',connecting:'Connecting...',error:'Wallet unavailable'})[state.state]||'Wallet unavailable'
-    q('wallet-detail').textContent=state.chainId?'Network: '+state.chainId+(state.state==='wrong-network'?' · '+state.message:''):state.message
+    q('wallet-detail').textContent=state.chainId?'Network: '+state.chainId+(Number.isFinite(state.accountLatencyMs)?' | Wallet response: '+(state.accountLatencyMs/1000).toFixed(2)+' s':'')+(state.state==='wrong-network'?' · '+state.message:''):state.message
     q('wallet-address').hidden=!state.address;q('wallet-address').textContent=state.address||''
     q('wallet-copy').hidden=!state.address
     q('wallet-balance').hidden=state.state!=='connected';q('wallet-balance').textContent=state.native===null||state.native===undefined?(state.balanceChecking?'Checking balance...':'Balance unavailable'):gnot(state.native)+' GNOT'+(state.balanceChecking?' (refreshing)':'')

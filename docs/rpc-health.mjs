@@ -2,7 +2,7 @@
 import {deployment} from './deployment.mjs'
 
 // Only checked-in endpoints may be used. The latest alias is not a chain identity.
-export function createRpcClient(config, {fetcher=globalThis.fetch, now=()=>Date.now(), ttl=15000, timeout=8000}={}) {
+export function createRpcClient(config, {fetcher=globalThis.fetch, now=()=>Date.now(), ttl=15000, timeout=8000, hedgeDelay=750}={}) {
  const endpoints=[...new Set([config.rpc,...(config.rpcFallbacks||[])])]
  const trusted=new Set(endpoints.map(x=>new URL(x).origin))
  const healthy=new Map()
@@ -36,13 +36,13 @@ export function createRpcClient(config, {fetcher=globalThis.fetch, now=()=>Date.
     throw fail('RPC node is stale or still synchronizing.')
    // The candidate namespace must exist, not merely have a matching chain name.
    if(config.requireLivePackages){
-    for(const pkg of [config.realm,config.vendor]){
+    await Promise.all([config.realm,config.vendor].map(async pkg=>{
      const url=endpoint+'/abci_query?'+new URLSearchParams({path:'"vm/qpkgmeta_json"',data:JSON.stringify(btoa(pkg))})
      const reply=(await raw(url)).response?.ResponseBase
      if(!reply||reply.Error!==null||!reply.Data)throw fail('RPC cannot verify the deployed contracts.')
      const meta=JSON.parse(atob(reply.Data))
      if(meta.status!=='live'||meta.path!==pkg)throw fail('RPC does not recognize the deployed contracts.')
-    }
+    }))
    }
    if(height<highest)throw fail('RPC height regressed during validation.')
    highest=height>highest?height:highest
@@ -55,17 +55,36 @@ export function createRpcClient(config, {fetcher=globalThis.fetch, now=()=>Date.
  function candidates(){return [...new Set([preferred,...endpoints])]}
  function unavailable(errors){return fail('Onyx network unavailable or stale. Your draft and pending transaction are preserved. Do not resubmit until verified. '+errors.join(' '))}
  async function select(force=false){
+  const choices=candidates()
+  if(!publicChain)return choices[0]
   const errors=[]
-  for(const endpoint of candidates()){
-   try{await probe(endpoint,force);preferred=endpoint;return endpoint}
-   catch(e){healthy.delete(endpoint);errors.push(e.message)}
-  }
-  throw unavailable(errors)
+  const timers=[]
+  let settled=false
+  // Give the preferred node a head start. If it stalls, test known backups
+  // concurrently rather than waiting through every endpoint's full timeout.
+  const check=endpoint=>probe(endpoint,force).then(()=>{
+    if(healthy.get(endpoint)?.height<highest)throw fail('RPC height regressed during validation.')
+    return endpoint
+  }).catch(e=>{healthy.delete(endpoint);errors.push(e.message);throw e})
+  const primary=check(choices[0])
+  const backups=choices.slice(1).map((endpoint,index)=>new Promise((resolve,reject)=>{
+    let started=false
+    function start(){if(started||settled)return;started=true;check(endpoint).then(resolve,reject)}
+    timers.push(setTimeout(start,hedgeDelay*(index+1)))
+    primary.catch(start)
+  }))
+  try{
+    const endpoint=await Promise.any([primary,...backups])
+    preferred=endpoint
+    return endpoint
+  }catch{throw unavailable(errors)}
+  finally{settled=true;timers.forEach(clearTimeout)}
  }
  async function query(url){
   const target=new URL(url)
   if(!trusted.has(target.origin)||!['/abci_query','/block','/tx'].includes(target.pathname))throw fail('Untrusted RPC query.')
   const errors=[]
+  await select()
   for(const endpoint of candidates()){
    try{
     await probe(endpoint)
