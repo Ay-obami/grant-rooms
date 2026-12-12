@@ -1,5 +1,6 @@
 import {deployment} from './deployment.mjs'
 import {rpcClient} from './rpc-health.mjs'
+import {mountWallet} from './wallet-ui.mjs'
 const key = 'grant-rooms/theme'
 const media = matchMedia('(prefers-color-scheme: dark)')
 let preference = 'system'
@@ -27,6 +28,7 @@ function mount() {
   }
   const header = document.querySelector('.masthead-inner, .nav-inner')
   if (!header) return
+  mountWallet(header.closest('header')||header)
   const label = document.createElement('label')
   label.className = 'theme-control'
   const span = document.createElement('span')

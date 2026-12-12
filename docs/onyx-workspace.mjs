@@ -1,4 +1,5 @@
 import {deployment} from './deployment.mjs'
+import {freshWalletAccount,buildContractRequest,requestContract} from './adena.mjs'
 import {rpcClient} from './rpc-health.mjs'
 export const {chainId,rpc,realm,ledgerWeb} = deployment
 const maxInt = 9223372036854775807n
@@ -172,11 +173,7 @@ export function roomBalance(id) {
 }
 
 export async function walletAccount() {
-  if (!window.adena) throw new Error('Adena is unavailable in this browser. You can use gnokey from the action review.')
-  const response = await window.adena.GetAccount()
-  if (response?.code !== 0) throw new Error(response?.message || 'Connect your Adena wallet first.')
-  if (response.data?.chainId !== chainId) throw new Error('Switch Adena to Onyx (onyx-1) before signing.')
-  return address(response.data.address)
+  return address(await freshWalletAccount())
 }
 
 export function assertSigningEnabled() {
@@ -186,16 +183,17 @@ export async function prepareSigning() {
   assertSigningEnabled()
   return rpcClient.select(true)
 }
-export async function signOnyx(action) {
+export async function signOnyx(action,{onStatus=()=>{},beforeRequest=()=>{}}={}) {
   assertSigningEnabled()
   if(deployment.walletQA && ((action.pkg||realm)!==realm || action.func!=='CreateProgramOnce' || action.send || !action.args[0].startsWith('Adena QA')))throw Error('Wallet QA permits only a new program named Adena QA... with no attached funds.')
+  onStatus('Checking Onyx RPC and deployed contracts...')
   const verifiedRPC=await rpcClient.select(true)
+  onStatus('Checking the active Adena account...')
   if(await walletAccount()!==action.owner)throw Error('Connected account changed; reopen the review.')
-  return window.adena.DoContract({
-    messages: [{ type: '/vm.m_call', value: { caller: action.owner, send: action.send,
-      max_deposit: action.maxDeposit || '1000000ugnot', pkg_path: action.pkg || realm, func: action.func, args: action.args } }],
-    networkInfo: { chainId, rpcUrl: verifiedRPC },
-  })
+  if(typeof window.adena?.DoContract!=='function')throw Error('Adena signing API unavailable.')
+  const request=buildContractRequest(action,realm,chainId,verifiedRPC)
+  beforeRequest()
+  return requestContract(request,{onStatus})
 }
 
 export function cliCommand(action) {

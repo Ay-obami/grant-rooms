@@ -1,0 +1,83 @@
+import {deployment} from './deployment.mjs'
+
+export function walletError(response, fallback='Adena did not return a usable response.') {
+  const type=typeof response?.type==='string'?response.type:''
+  const code=Number.isInteger(response?.code)?String(response.code):''
+  const message=typeof response?.message==='string'&&response.message.trim()?response.message.slice(0,300):fallback
+  return message+(type||code?' ('+[type,code].filter(Boolean).join(' / ')+')':'')
+}
+export function isCanceled(response) {
+  return !response?.data?.hash&&(response?.type==='TRANSACTION_REJECTED'||response?.code===4000)
+}
+export function describeAccount(response,chainId=deployment.chainId) {
+  if(response?.code!==0) {
+    const state=response?.code===2000||response?.type==='WALLET_LOCKED'?'locked':
+      response?.code===1000||response?.type==='NOT_CONNECTED'?'disconnected':'error'
+    return {state,message:walletError(response,'Unlock or connect Adena, then refresh.')}
+  }
+  const a=response.data
+  if(typeof a?.address!=='string'||!/^g1[023456789acdefghjklmnpqrstuvwxyz]{38}$/.test(a.address)||typeof a.chainId!=='string')return {state:'error',message:'Wallet returned incomplete account information.'}
+  const coins=typeof a.coins==='string'?a.coins:null
+  const native=coins===''?'0':coins?.split(',').map(x=>x.trim()).find(x=>/^\d+ugnot$/.test(x))?.slice(0,-5)??null
+  return {state:a.chainId===chainId?'connected':'wrong-network',address:a.address,chainId:a.chainId,native,
+    message:a.chainId===chainId?'Connected to Onyx':'Switch Adena to '+chainId+' before signing.'}
+}
+let snapshot={state:'checking',message:'Checking wallet...'}
+let activeRead=null
+let connecting=false
+let signing=false
+export function getWalletSnapshot(){return {...snapshot}}
+function emit(next){snapshot=next;if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('grant-wallet-state',{detail:getWalletSnapshot()}));return getWalletSnapshot()}
+function api(){return typeof window!=='undefined'?window.adena:null}
+function timeout(p,ms=10000){let t;return Promise.race([Promise.resolve(p),new Promise((_,reject)=>{t=setTimeout(()=>reject(Error('Adena did not respond. Open and unlock the extension, then refresh.')),ms)})]).finally(()=>clearTimeout(t))}
+export async function refreshWallet({force=false}={}) {
+  if(signing&&!force)return getWalletSnapshot()
+  if(activeRead)return activeRead
+  if(!api()?.GetAccount)return emit({state:'missing',message:'Adena extension not detected.'})
+  activeRead=(async()=>{try{return emit(describeAccount(await timeout(api().GetAccount())))}catch(e){return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
+  try{return await activeRead}finally{activeRead=null}
+}
+export async function connectWallet() {
+  if(connecting||signing)return getWalletSnapshot()
+  if(!api()?.AddEstablish)throw Error('Install or enable Adena in this browser.')
+  connecting=true
+  try {
+    const before=await refreshWallet({force:true})
+    if(before.state==='connected'||before.state==='wrong-network')return before
+    if(before.state==='locked')throw Error('Adena is locked. Unlock the extension and refresh.')
+    emit({state:'connecting',message:'Approve the connection in Adena.'})
+    const response=await api().AddEstablish('Grant Rooms')
+    if(response?.code!==0&&response?.type!=='ALREADY_CONNECTED'){emit({state:'disconnected',message:walletError(response,'Connection was not approved.')});throw Error(snapshot.message)}
+    return await refreshWallet({force:true})
+  }finally{connecting=false}
+}
+export async function freshWalletAccount(){
+  const account=await refreshWallet({force:true})
+  if(account.state!=='connected')throw Error(account.message)
+  return account.address
+}
+export function buildContractRequest(action,realm,chainId,rpc){
+  const value={caller:action.owner,send:action.send||'',pkg_path:action.pkg||realm,func:action.func,args:[...action.args],max_deposit:action.maxDeposit||'1000000ugnot'}
+  return {messages:[{type:'/vm.m_call',value}],networkInfo:{chainId,rpcUrl:rpc}}
+}
+export async function requestContract(request,{onStatus=()=>{}}={}){
+  if(signing)throw Error('A wallet request is already in progress. Check Adena.')
+  if(typeof api()?.DoContract!=='function')throw Error('Adena signing API unavailable. Unlock or update the extension.')
+  signing=true
+  onStatus('Waiting for Adena approval. Open the extension if its popup is behind another window.')
+  let timer=setTimeout(()=>onStatus('Still waiting for Adena. Check the extension icon and any pending approval window. Do not submit again.'),12000)
+  try{
+    const result=await api().DoContract(request,{withNotification:true,isVisibleResult:true})
+    if(result?.data?.hash)return result
+    if(isCanceled(result))return result
+    if(!result)throw Error('Adena returned no response. Check wallet history and recover the saved request before retrying.')
+    throw Error(walletError(result,'Adena returned no transaction hash. Check wallet history before retrying.'))
+  }finally{clearTimeout(timer);signing=false;void refreshWallet()}
+}
+export function watchWallet(){
+  let registered=null
+  const tick=()=>{const provider=api();if(provider&&provider!==registered){registered=provider;if(typeof provider.On==='function'){for(const event of ['changedAccount','changedNetwork'])try{provider.On(event,()=>{if(!signing)void refreshWallet({force:true})})}catch{}}}if(!document.hidden&&!signing&&!connecting)void refreshWallet()}
+  window.addEventListener('focus',tick)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
+  tick();setInterval(tick,15000)
+}

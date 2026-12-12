@@ -1,5 +1,6 @@
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
 import {deployment} from './deployment.mjs'
+import {connectWallet,getWalletSnapshot,isCanceled} from './adena.mjs'
 import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
 import {readProgram, readProgramRoomID, readRoom, amountInput} from './discovery.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
@@ -97,6 +98,7 @@ function render() {
     form.elements[name].disabled = locked || Boolean(draft.programId)
   }
   $('connect').disabled = locked
+  const wallet=getWalletSnapshot(); $('connect').textContent=wallet.state==='connected'?'Use connected wallet':'Connect Adena'
   $('new-program').disabled = locked
   $('next-room').disabled=locked||!draft.programId||!draft.rooms.some(room=>!room.id)
   $('plan-deposits').disabled=locked||!draft.rooms.some(room=>room.id&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
@@ -348,12 +350,11 @@ $('program-action').onclick = () => review('CreateProgram')
 $('cancel').onclick = () => $('review').close()
 $('sign-cli').onclick = () => { try { assertSigningEnabled(); if(deployment.walletQA)throw Error('Use Adena for this wallet QA preview.'); stage(reviewed) } catch (error) { $('review').close(); fail(error) } }
 $('connect').onclick = () => process(async () => {
-  if (!window.adena) throw new Error('Adena is unavailable in this browser. You can review the action and use gnokey.')
-  const response = await window.adena.AddEstablish('Grant Rooms')
-  if (response?.code !== 0) throw new Error(response?.message || 'Adena connection was not approved.')
-  const owner = await walletAccount()
-  if (!draft.programId && !draft.owner) change(() => { draft.owner = owner })
-  if (draft.owner && draft.owner !== owner) throw new Error('The connected wallet differs from the funder address in this draft.')
+  const account=await connectWallet()
+  if(account.state!=='connected')throw Error(account.message)
+  const owner=address(account.address)
+  if(!draft.programId&&draft.owner!==owner){if(draft.owner&&!confirm('Replace the draft funder with the connected wallet?'))return;change(()=>{draft.owner=owner})}
+  if(draft.owner!==owner)throw Error('The connected wallet differs from this program owner.')
   say('Adena is connected to Onyx.')
 })
 $('sign-wallet').onclick = () => {
@@ -361,17 +362,15 @@ $('sign-wallet').onclick = () => {
   process(async () => {
     const action = reviewed
     if(deployment.walletQA&&(action.func!=='CreateProgramOnce'||!action.args[0].startsWith('Adena QA')||action.send))throw Error('Use a fresh program named Adena QA... for this test.')
-    if (await walletAccount() !== action.owner) throw new Error('Switch Adena to the reviewed funder account.')
-    await prepareSigning()
-    stage(action)
-    const response = await signOnyx(action)
+    say('Preparing Adena signing request...')
+    const response=await signOnyx(action,{beforeRequest:()=>stage(action),onStatus:message=>say(message,Boolean(draft.pending))})
     if (response?.data?.hash) {
       const hash = txHash(response.data.hash)
       change(() => { Object.assign(draft.pending, { hash, walletHash: true }) })
       await verify(hash)
-    } else if (response?.code === 4000) {
+    } else if (isCanceled(response)) {
       change(() => { draft.pending = null })
-      say('Signing was canceled. Your draft is saved.')
+      say('Signing was canceled. Your draft is saved.');say('',true)
     } else {
       say('Adena returned no transaction hash. Check the wallet activity before clearing this action.', true)
     }
@@ -394,7 +393,7 @@ $('verify').onclick = () => {
   })
 }
 $('recover-pending').onclick=()=>process(async()=>{const result=await recoverAction(draft.pending);if(result)await applyConfirmed(result,'');else say('No committed operation found. Keep the same request key when retrying.',true)})
-$('retry-pending').onclick=()=>process(async()=>{const action=draft.pending;if(!action?.requestKey)throw Error('No request key.');assertSigningEnabled();const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');await prepareSigning();change(()=>{draft.pending.rejected=false;draft.pending.hash='' });const response=await signOnyx(action);if(response?.data?.hash){const hash=txHash(response.data.hash);change(()=>{draft.pending.hash=hash});await verify(hash)}else say('No hash returned. Keep the same request key.',true)})
+$('retry-pending').onclick=()=>process(async()=>{const action=draft.pending;if(!action?.requestKey)throw Error('No request key.');assertSigningEnabled();const existing=await recoverAction(action);if(existing)return applyConfirmed(existing,'');if(await walletAccount()!==action.owner)throw Error('Switch to the reviewed signer.');say('Checking the saved request before signing...',true);const response=await signOnyx(action,{beforeRequest:()=>change(()=>{draft.pending.rejected=false;draft.pending.hash=''}),onStatus:m=>say(m,true)});if(response?.data?.hash){const hash=txHash(response.data.hash);change(()=>{draft.pending.hash=hash});await verify(hash)}else if(isCanceled(response)){say('Retry canceled. Original pending request retained for recovery.',true)}else say('No hash returned. Keep the same request key.',true)})
 $('clear-pending').onclick = () => {
   if (busy || !draft.pending || (draft.pending.requestKey&&!draft.pending.rejected)) return
   if (!confirm('Only clear after checking wallet activity and the public ledger. A transaction may have already been included. Do not blindly resubmit. Clear the local pending record?')) return
@@ -418,6 +417,7 @@ try {
   ready = false
   say('Browser storage is unavailable or unreadable. Enable site storage before using this workspace.')
 }
+window.addEventListener('grant-wallet-state',e=>{const a=e.detail;if(busy||draft.pending||!ready)return;if(a.state==='connected'&&!draft.programId&&!draft.owner){change(()=>{draft.owner=address(a.address)});render()}else $('connect').textContent=a.state==='connected'?'Use connected wallet':'Connect Adena';if(a.state==='connected'&&draft.owner&&draft.owner!==a.address)say('Connected wallet differs from the draft funder. Switch account or use connected wallet for a new draft.')})
 render()
 const params=new URLSearchParams(location.search)
 if (ready && draft.pending?.hash) process(() => verify(draft.pending.hash))
