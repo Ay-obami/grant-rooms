@@ -23,7 +23,7 @@ export function describeAccount(response,chainId=deployment.chainId) {
   return {state:a.chainId===chainId?'connected':'wrong-network',address:a.address,chainId:a.chainId,native,
     message:a.chainId===chainId?'Connected to Onyx':'Switch Adena to '+chainId+' before signing.'}
 }
-let snapshot={state:'checking',message:'Checking wallet...'}
+let snapshot={state:'checking',message:'Waiting for Adena to initialize...'}
 let activeRead=null
 let balanceGeneration=0
 let connecting=false
@@ -42,16 +42,16 @@ async function updateBalance(account,generation){
     if(typeof coins!=='string')throw Error('Unexpected balance format')
     const amount=coins.split(',').map(x=>x.trim()).find(x=>/^\d+ugnot$/.test(x))
     const native=amount?amount.slice(0,-5):'0'
-    if(generation===balanceGeneration&&snapshot.state==='connected'&&snapshot.address===account.address)emit({...snapshot,native})
+    if(generation===balanceGeneration&&snapshot.state==='connected'&&snapshot.address===account.address)emit({...snapshot,native,balanceChecking:false})
   }catch{
-    if(generation===balanceGeneration&&snapshot.state==='connected'&&snapshot.address===account.address)emit({...snapshot,native:null})
+    if(generation===balanceGeneration&&snapshot.state==='connected'&&snapshot.address===account.address)emit({...snapshot,native:null,balanceChecking:false})
   }
 }
 export async function refreshWallet({force=false}={}) {
   if(signing&&!force)return getWalletSnapshot()
   if(activeRead)return activeRead
   if(!api()?.GetAccount)return emit({state:'missing',message:'Adena extension not detected.'})
-  activeRead=(async()=>{try{const account=describeAccount(await timeout(api().GetAccount()));const generation=++balanceGeneration;const next=emit({...account,native:null});void updateBalance(account,generation);return next}catch(e){++balanceGeneration;return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
+  activeRead=(async()=>{try{const account=describeAccount(await timeout(api().GetAccount()));const generation=++balanceGeneration;const previous=snapshot.state==='connected'&&account.state==='connected'&&snapshot.address===account.address&&snapshot.chainId===account.chainId?snapshot.native:null;const next=emit({...account,native:previous,balanceChecking:account.state==='connected'});void updateBalance(account,generation);return next}catch(e){++balanceGeneration;return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
   try{return await activeRead}finally{activeRead=null}
 }
 export async function connectWallet() {
@@ -91,10 +91,38 @@ export async function requestContract(request,{onStatus=()=>{}}={}){
     throw Error(walletError(result,'Adena returned no transaction hash. Check wallet history before retrying.'))
   }finally{clearTimeout(timer);signing=false;void refreshWallet()}
 }
+// Detect delayed extension injection quickly, without repeated account RPCs.
+export function walletProbeDelay(hasProvider,elapsed){
+  return hasProvider?15000:elapsed<10000?250:elapsed<30000?1000:5000
+}
 export function watchWallet(){
-  let registered=null
-  const tick=()=>{const provider=api();if(provider&&provider!==registered){registered=provider;if(typeof provider.On==='function'){for(const event of ['changedAccount','changedNetwork'])try{provider.On(event,()=>{if(!signing)void refreshWallet({force:true})})}catch{}}}if(!document.hidden&&!signing&&!connecting)void refreshWallet()}
+  let registered=null,timer=null
+  const started=Date.now()
+  function schedule(){
+    clearTimeout(timer)
+    timer=setTimeout(tick,walletProbeDelay(Boolean(api()?.GetAccount),Date.now()-started))
+  }
+  function tick(){
+    clearTimeout(timer)
+    if(document.hidden){return}
+    const provider=api()
+    if(provider?.GetAccount && provider!==registered){
+      registered=provider
+      if(typeof provider.On==='function'){
+        for(const event of ['changedAccount','changedNetwork']){
+          try{provider.On(event,()=>{if(!signing&&!connecting)void refreshWallet({force:true})})}catch{}
+        }
+      }
+    }
+    if(!signing&&!connecting){
+      if(provider?.GetAccount)void refreshWallet()
+      else if(Date.now()-started<10000){
+        if(snapshot.state!=='checking')emit({state:'checking',message:'Waiting for Adena to initialize...'})
+      }else if(snapshot.state!=='missing')emit({state:'missing',message:'Adena is not responding yet. Enable site access or open the extension. Checking automatically.'})
+    }
+    schedule()
+  }
   window.addEventListener('focus',tick)
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()})
-  tick();setInterval(tick,15000)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else tick()})
+  tick()
 }
