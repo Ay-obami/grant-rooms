@@ -46,13 +46,13 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             while time.monotonic()<end:
                 if evaljs(expr):return
                 time.sleep(.15)
-            raise AssertionError(f'Timed out: {expr}; page={evaljs("[location.href,document.title,document.body?.innerText.slice(0,200)]")}; errors={errors}')
+            raise AssertionError(f'Timed out: {expr}; page={evaljs("[location.href,document.title,document.body?.innerText.slice(0,1400)]")}; errors={errors}')
         def load(path):
             call('Page.navigate',{'url':f'http://127.0.0.1:{http}/{path}'})
             until("document.readyState==='complete' && !!document.querySelector('#theme-select')")
         call('Runtime.enable');call('Page.enable')
         screenshot_dir=os.getenv('GRANT_SCREENSHOTS')
-        for width in [320,375,768,1440]:
+        for width in ([] if '--skip-layout' in sys.argv else [320,375,768,1440]):
             call('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':width<600})
             for path in ['index.html','dashboard.html','setup.html','payments.html','governance.html']:
                 load(path)
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
                         (out/f'{path}-{width}-{theme}.png').write_bytes(base64.b64decode(call('Page.captureScreenshot',{'format':'png'})['data']))
                 print(f'PASS {path} at {width}px in light and dark',flush=True)
         load('dashboard.html')
-        assert evaljs("document.documentElement.dataset.theme==='light'")
+        if '--skip-layout' not in sys.argv: assert evaljs("document.documentElement.dataset.theme==='light'")
         evaljs("document.querySelector('#theme-select').value='system';document.querySelector('#theme-select').dispatchEvent(new Event('change'))")
         load('setup.html')
         assert evaljs("document.querySelector('#theme-select').value==='system'")
@@ -120,11 +120,57 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             assert proof['receipt']['amount']=='500000',proof
             assert proof['hash']=='QOuy5okLecoJe0eGzDmHfPipCJQoZ4wJwK7Jj2UXSeY=',proof
             print('PASS actual public V2 browser RPC, 3-room dashboard and exact invoice 2 settlement hash',flush=True)
+        if '--premium-qa' in sys.argv:
+            # Read-only acceptance: no extension interaction, no signing, no broadcast.
+            load('setup.html?program=2')
+            until("document.querySelector('#program-state').textContent.includes('#2')",45)
+            assert evaljs("document.querySelector('#workspace-title').textContent")=='Adena QA Test'
+            assert evaljs("document.querySelector('#connect').hidden")
+            assert evaljs("document.querySelector('#save-state').hidden")
+            assert evaljs("document.querySelector('#add-one').hidden && document.querySelector('#room-advanced').hidden")
+            assert evaljs("!document.querySelector('#room-release-note').hidden")
+            assert evaljs("!document.querySelector('#program-link').hidden")
+            assert evaljs("document.querySelector('#pending').hidden")
+            assert evaljs("!document.body.innerText.includes('The wallet bar shows your current account')")
+            assert evaljs("!document.querySelector('.settings-menu').open")
+            load('setup.html?program=2')
+            until("document.querySelector('#program-state').textContent.includes('#2')",30)
+            assert evaljs("document.querySelector('#workspace-title').textContent")=='Adena QA Test'
+            print('PASS confirmed program restoration, concise copy, conditional controls and preview restrictions',flush=True)
+            load('payments.html?invoice=2&room=1&role=manager')
+            until("!document.querySelector('#receipt-card').hidden",60)
+            assert evaljs("document.querySelector('#review-payment').hidden")
+            assert evaljs("document.querySelector('#payment-wallet').disabled")
+            assert evaljs("document.querySelector('#payment-cli').hidden")
+            assert evaljs("document.querySelector('#invoice-state').textContent")=='Paid on Onyx'
+            load('governance.html')
+            assert evaljs("document.querySelector('#control-panel').hidden")
+            assert evaljs("document.querySelector('#release-status').textContent.includes('not available for signing')")
+            print('PASS real paid invoice display and honest restricted governance controls',flush=True)
+            for width in [320,375,768,1440]:
+                call('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':width<600})
+                load('setup.html')
+                evaljs("document.querySelector('.settings-menu').open=true")
+                bounds=evaljs("(()=>{const r=document.querySelector('.settings-panel').getBoundingClientRect();return {left:r.left,right:r.right,view:innerWidth}})()")
+                assert bounds['left']>=-2 and bounds['right']<=bounds['view']+2,bounds
+                evaljs("document.querySelector('.settings-menu').open=false")
+                evaljs("document.querySelector('.program-switch details').open=true")
+                assert evaljs("document.documentElement.scrollWidth<=innerWidth+2")
+            print('PASS settings and program-switch disclosure on all four viewport widths',flush=True)
+        if '--premium-offline' in sys.argv:
+            # Deliberately simulate RPC failure in this disposable browser only.
+            call('Page.addScriptToEvaluateOnNewDocument',{'source':"window.fetch=async()=>{throw Error('Simulated RPC outage')};"})
+            load('dashboard.html?program=1')
+            until("document.querySelector('#notice').textContent.startsWith('Onyx network unavailable.')",20)
+            assert evaljs("document.querySelector('#program-view').hidden && document.querySelector('#export').disabled")
+            assert evaljs("document.querySelector('#program-lookup').elements.program.value==='1'")
+            assert evaljs("!document.querySelector('#program-lookup button').disabled")
+            print('PASS simulated outage: clear failure notice, no invented totals, retryable program lookup',flush=True)
         if '--offline-preview' in sys.argv:
             # Deterministic simulated outage, not a live chain test.
             call('Page.addScriptToEvaluateOnNewDocument',{'source':"window.fetch=async()=>{throw Error('Simulated RPC outage')};"})
             load('dashboard.html?program=1')
-            until("document.querySelector('#notice').textContent.includes('network unavailable or stale')",20)
+            until("document.querySelector('#notice').textContent.includes('Onyx network unavailable')",20)
             assert evaljs("document.querySelector('#program-view').hidden")
             assert evaljs("document.querySelector('#export').disabled")
             assert evaljs("!!document.querySelector('.release-preview-banner')")

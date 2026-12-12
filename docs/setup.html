@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Configure and fund your grant rooms on the Gno Onyx testnet.">
-  <title>Funder Workspace | Grant Rooms</title>
+  <title>Programs | Grant Rooms</title>
   <link rel="stylesheet" href="./brand.css">
   <link rel="stylesheet" href="./workspace.css">
   <script type="module" src="./workspace.mjs"></script>
@@ -17,62 +17,49 @@
   <header class="masthead">
     <div class="container masthead-inner">
       <a class="wordmark" href="./" aria-label="Grant Rooms home"><span class="mark" aria-hidden="true"></span>Grant Rooms</a>
-      <nav aria-label="Workspace">
-        <a href="./dashboard.html">Overview</a>
-        <a href="./setup.html" aria-current="page">Funder setup</a>
-        <a href="./payments.html">Invoices &amp; payments</a>
-      </nav>
-      <a class="demo-link" href="./payments.html?invoice=1&amp;room=1">Campus example</a>
+      <nav aria-label="Workspace navigation"><a href="./dashboard.html">Overview</a><a href="./setup.html" aria-current="page">Programs</a><a href="./payments.html">Invoices</a><a href="./governance.html">Governance</a></nav>
     </div>
   </header>
   <main id="main" class="container workspace">
     <div class="workspace-heading">
       <div class="workspace-intro">
         <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Onyx testnet</p>
-        <h1>Set up a grant program</h1>
-        <p>Create a program, give each grant a treasury, and add funding as it becomes available.</p>
+        <h1 id="workspace-title">Programs</h1>
+        <p>Manage grant budgets and dedicated treasuries.</p>
       </div>
       <div class="workspace-tools">
-        <button type="button" class="button button-outline" id="connect">Connect Adena</button>
-        <p>Drafts are saved in this browser. The wallet bar shows your current account.</p>
+        <span id="save-state" class="save-state" role="status" hidden></span>
       </div>
       <p id="notice" class="notice" role="status"></p>
     </div>
-    <section class="workspace-panel" style="margin-bottom:1rem"><div class="panel-header"><div><h2>Program workspace</h2><p>Restore a confirmed program from Onyx or start a fresh draft. No wallet is needed to inspect it.</p></div><a href="./dashboard.html">View all records</a></div><form id="restore-program"><div class="input-grid"><label>Existing program ID<input name="program" inputmode="numeric" placeholder="1"></label></div><div class="panel-actions"><button class="button button-outline" type="submit">Restore program</button><button class="button button-outline" id="new-program" type="button">New program</button><label>Archived local draft<select id="archive-select"><option value="">Select a draft</option></select></label><button class="button button-outline" type="button" id="restore-archive">Restore draft</button></div></form></section>
+    <section class="program-switch"><div class="switch-top"><div><h2>Program workspace</h2><p id="workspace-context">New program</p></div><div class="panel-actions"><a href="./dashboard.html" class="text-link">All programs</a><button class="button button-outline" id="new-program" type="button">New program</button></div></div><details class="quiet-details"><summary>Open another program or draft</summary><form id="restore-program"><div class="input-grid"><label>Program ID<input name="program" inputmode="numeric" placeholder="e.g. 1"></label><label>Saved draft<select id="archive-select"><option value="">Choose a draft</option></select></label></div><div class="panel-actions"><button class="button button-outline" type="submit">Open program</button><button class="button button-outline" type="button" id="restore-archive">Open draft</button></div><p class="context-help">Drafts are stored on this device. Confirmed programs are public on Onyx.</p></form></details></section>
     <form id="workspace-form" class="workspace-form">
       <section class="workspace-panel program-panel" aria-labelledby="program-title">
-        <div class="panel-header"><h2 id="program-title">Program</h2><span id="program-state">Draft</span></div>
+        <div class="panel-header"><h2 id="program-title">Program details</h2><span id="program-state">Draft</span></div>
         <div class="input-grid">
-          <label>Program name<input name="programName" maxlength="80" autocomplete="off"></label>
+          <label>Program name<input name="programName" maxlength="80" autocomplete="off" placeholder="e.g. Community Innovation Grants"><small id="qa-name-help" class="context-help" hidden>For this testnet preview, start the name with “Adena QA”.</small></label>
           <label>Program type<select name="template"><option value="ecosystem">Ecosystem program</option><option value="foundation">Foundation</option><option value="campus">Campus union</option><option value="custom">Custom</option></select></label>
-          <label class="span-input">Funder address<input name="owner" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label>
+          <label class="span-input">Program owner<input name="owner" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label><button type="button" class="button button-outline" id="connect" hidden>Use connected wallet</button>
         </div>
-        <div class="panel-actions"><button type="button" class="button button-primary" id="program-action">Review program</button><a id="program-link" hidden>Public program</a></div>
+        <div class="panel-actions"><button type="button" class="button button-primary" id="program-action">Review &amp; create</button><a id="program-link" hidden>View public record</a></div>
       </section>
       <section class="workspace-panel" aria-labelledby="rooms-title">
-        <div class="panel-header"><div><h2 id="rooms-title">Grant rooms</h2><p>Fund each room independently. Its manager can use the confirmed balance while other rooms await funds.</p></div></div>
-        <div class="room-tools">
-          <label>Rooms to add<input id="room-count" type="number" min="1" max="50" step="1" value="2"></label>
-          <button type="button" class="button button-outline" id="add-count">Add from count</button>
-          <button type="button" class="button button-outline" id="add-one">Add one room</button>
-          <button type="button" class="button button-outline" id="refresh">Refresh balances</button><button type="button" class="button button-outline" id="next-room">Review next room</button><button type="button" class="button button-outline" id="plan-deposits">Plan remaining deposits</button><button type="button" class="button button-outline" id="next-deposit">Review next deposit</button><button type="button" class="button button-outline" id="batch-rooms" hidden>Review up to 3 rooms together</button><button type="button" class="button button-outline" id="batch-fund" hidden>Review up to 3 deposits together</button>
-        </div>
-        <div id="empty-rooms" class="empty-state">
-          <strong>No rooms in this draft yet</strong>
-          <p>Add one room or enter a count to plan several budgets together.</p>
+        <div class="panel-header"><div><h2 id="rooms-title">Grant rooms</h2><p>Each room has its own spending limit, manager and treasury.</p></div></div>
+        <p id="room-release-note" class="inline-info" hidden>Room creation and funding are not yet available in this wallet preview.</p><div class="room-tools"><button type="button" class="button button-primary" id="add-one">Add room</button><button type="button" class="button button-outline" id="refresh">Refresh balances</button></div><details id="room-advanced" class="quiet-details"><summary>Bulk actions</summary><div class="room-tools"><label>Number of rooms<input id="room-count" type="number" min="1" max="50" step="1" value="2"></label><button type="button" class="button button-outline" id="add-count">Add rooms</button><button type="button" class="button button-outline" id="next-room">Review next room</button><button type="button" class="button button-outline" id="plan-deposits">Plan remaining funding</button><button type="button" class="button button-outline" id="next-deposit">Review next deposit</button><button type="button" class="button button-outline" id="batch-rooms" hidden>Review room batch</button><button type="button" class="button button-outline" id="batch-fund" hidden>Review funding batch</button></div></details><div id="empty-rooms" class="empty-state">
+          <span class="empty-symbol" aria-hidden="true">+</span><strong>No grant rooms yet</strong><p id="rooms-empty-copy">Add a room to plan its first budget.</p>
         </div>
         <div id="rooms"></div>
       </section>
     </form>
     <section class="workspace-panel pending" id="pending" aria-labelledby="pending-title" hidden>
-      <h2 id="pending-title">Pending action</h2>
+      <h2 id="pending-title">Transaction status</h2>
       <p id="pending-label"></p>
-      <details><summary>Show the gnokey command</summary><code id="pending-command"></code><button type="button" class="button button-outline" id="copy-command">Copy command</button></details>
-      <label>Transaction hash<input id="pending-hash" autocomplete="off" spellcheck="false"></label>
+      <details class="cli-only"><summary>Advanced: command-line signing</summary><code id="pending-command"></code><button type="button" class="button button-outline" id="copy-command">Copy command</button></details>
+      <details class="quiet-details"><summary>Manual verification</summary><label>Transaction hash<input id="pending-hash" autocomplete="off" spellcheck="false"></label><p class="context-help">Use the hash from your wallet history if automatic confirmation is unavailable.</p></details>
       <div class="panel-actions">
         <button type="button" class="button button-primary" id="verify">Verify on Onyx</button>
-        <button type="button" class="button button-outline" id="recover-pending" hidden>Recover from chain</button><button type="button" class="button button-outline" id="retry-pending" hidden>Retry same request</button><button type="button" class="button button-outline" id="clear-pending">I did not submit this action</button>
-        <a id="pending-link" hidden>View on Onyx RPC</a>
+        <button type="button" class="button button-outline" id="recover-pending" hidden>Recover from chain</button><button type="button" class="button button-outline" id="retry-pending" hidden>Retry same request</button><button type="button" class="button button-outline" id="clear-pending">Clear rejected request</button>
+        <a id="pending-link" hidden>View transaction</a>
       </div>
       <p id="pending-notice" role="status"></p>
     </section>
@@ -92,9 +79,9 @@
     </article>
   </template>
   <dialog id="review" aria-labelledby="review-title">
-    <h2 id="review-title">Review action</h2>
+    <h2 id="review-title">Confirm transaction</h2>
     <p id="review-label"></p>
-    <dl id="review-details"></dl>
+    <dl id="review-details"></dl><p class="context-help">Review the terms before approving in Adena. Network fees apply.</p>
     <div class="panel-actions">
       <button type="button" class="button button-primary" id="sign-wallet">Sign with Adena</button>
       <button type="button" class="button button-outline" id="sign-cli" hidden disabled>Use gnokey</button>

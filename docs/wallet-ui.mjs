@@ -10,8 +10,8 @@ export function mountWallet(header) {
   function paint(state){
     panel.dataset.state=state.state
     q('wallet-state').textContent=({connected:'Wallet connected',locked:'Wallet locked',disconnected:'Wallet not connected',missing:'Waiting for Adena','wrong-network':'Wrong network',checking:'Connecting wallet...',connecting:'Connecting...',error:'Wallet unavailable'})[state.state]||'Wallet unavailable'
-    q('wallet-detail').textContent=state.chainId?'Network: '+state.chainId+(Number.isFinite(state.accountLatencyMs)?' | Wallet response: '+(state.accountLatencyMs/1000).toFixed(2)+' s':'')+(state.state==='wrong-network'?' · '+state.message:''):state.message
-    q('wallet-address').hidden=!state.address;q('wallet-address').textContent=state.address||''
+    q('wallet-detail').textContent=state.state==='connected'?'Onyx testnet':state.state==='locked'?'Unlock Adena to continue.':state.state==='missing'?'Open Adena or enable its site access.':state.state==='wrong-network'?'Switch Adena to Onyx.':state.state==='checking'?'':state.state==='connecting'?'Approve in Adena.':state.state==='disconnected'?'Connect to create or manage records.':state.message
+    q('wallet-address').hidden=!state.address;q('wallet-address').textContent=state.address||'';q('wallet-address').title=state.address||''
     q('wallet-copy').hidden=!state.address
     q('wallet-balance').hidden=state.state!=='connected';q('wallet-balance').textContent=state.native===null||state.native===undefined?(state.balanceChecking?'Checking balance...':'Balance unavailable'):gnot(state.native)+' GNOT'+(state.balanceChecking?' (refreshing)':'')
     q('wallet-connect').textContent=state.state==='connected'?'Refresh wallet':state.state==='locked'||state.state==='wrong-network'||state.state==='checking'||state.state==='missing'?'Check wallet':'Connect Adena'

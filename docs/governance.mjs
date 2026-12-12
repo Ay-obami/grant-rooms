@@ -25,7 +25,7 @@ const operations={
 const key='grant-rooms/governance/'+deployment.version
 let pending=null,reviewed=null,busy=false
 const notice=s=>{$('notice').textContent=s}
-function render(){ $('control-panel').hidden=!deployment.lifecycle||!!pending;$('pending-panel').hidden=!pending||!deployment.lifecycle;$('connect').hidden=!deployment.lifecycle
+function render(){ $('control-panel').hidden=!deployment.lifecycle||!!pending||Boolean(deployment.walletQA);$('pending-panel').hidden=!pending||!deployment.lifecycle;$('connect').hidden=!deployment.lifecycle||Boolean(deployment.walletQA)||deployment.signingEnabled===false
  for(const b of document.querySelectorAll('button'))b.disabled=busy
  if(pending){$('pending-title').textContent=pending.func+' · '+pending.args.join(' · ');$('command').textContent=cliCommand(pending);$('hash').value=pending.hash||''}
 }
@@ -35,7 +35,7 @@ function fields(){const spec=operations[form.elements.operation.value];$('extra-
 for(const op of Object.keys(operations))form.elements.operation.add(new Option(op.replace(/([a-z])([A-Z])/g,'$1 $2'),op))
 form.elements.operation.onchange=fields;fields()
 const roomID=new URLSearchParams(location.search).get('room');if(roomID)form.elements.id.value=roomID
-$('release-status').textContent=deployment.lifecycle?(deployment.signingEnabled===false?'V2 governance review only: ':'V2 governance actions enabled for ')+deployment.version:'The public Onyx V1 deployment does not expose lifecycle controls. This candidate interface is disabled until a new V2 package is verified. Existing funds are not moved or upgraded.'
+$('release-status').textContent=deployment.walletQA?'Governance controls are not available for signing in this wallet preview.':deployment.lifecycle?(deployment.signingEnabled===false?'Review only. Signing is unavailable in this preview.':'Changes require approval from the authorized wallet.'):'Governance is unavailable in this deployment.'
 if(deployment.lifecycle){
  try{pending=JSON.parse(localStorage.getItem(key)||'null')}catch{notice('Local storage is unavailable.')}
 }

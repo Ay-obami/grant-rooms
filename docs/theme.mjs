@@ -23,12 +23,12 @@ function mount() {
     const banner=document.createElement('aside')
     banner.className='release-preview-banner'
     banner.setAttribute('role','status')
-    banner.textContent=deployment.walletQA?'Onyx V2 wallet QA: use a disposable testnet wallet. Only a new QA program may be signed; network fees apply. Never use real funds.':'Onyx V2 read-only preview. Testnet records only. Signing is disabled pending public verification.'
+    banner.textContent=deployment.walletQA?'Testnet preview · Only QA program creation is enabled. Use test funds only.':'Testnet preview · Read-only access.'
     document.body.prepend(banner)
   }
   const header = document.querySelector('.masthead-inner, .nav-inner')
   if (!header) return
-  mountWallet(header.closest('header')||header)
+  if(header.closest('.masthead'))mountWallet(header.closest('header')||header)
   const label = document.createElement('label')
   label.className = 'theme-control'
   const span = document.createElement('span')
@@ -44,7 +44,7 @@ function mount() {
     try { localStorage.setItem(key, preference) } catch {}
     apply()
   })
-  label.append(span, select); header.append(label); apply()
+  label.append(span, select); apply()
   const network=document.createElement('button')
   network.type='button'; network.className='rpc-health-control'
   network.textContent='Check network'
@@ -57,8 +57,8 @@ function mount() {
     catch{status.textContent='Network unavailable or stale';status.dataset.state='error'}
     finally{network.disabled=false}
   }
-  const health=document.createElement('div')
-  health.className='rpc-health-group';health.append(network,status);header.append(health)
+  const health=document.createElement('details')
+  health.className='settings-menu';const summary=document.createElement('summary');summary.textContent='Settings';const panel=document.createElement('div');panel.className='settings-panel';const heading=document.createElement('strong');heading.textContent='Preferences';const diagnostics=document.createElement('p');diagnostics.id='wallet-diagnostics';diagnostics.textContent='Wallet response: not measured';diagnostics.className='context-help';panel.append(heading,label,network,status,diagnostics);health.append(summary,panel);header.append(health);apply();window.addEventListener('grant-wallet-state',e=>{const ms=e.detail.accountLatencyMs;diagnostics.textContent=Number.isFinite(ms)?'Wallet response: '+(ms/1000).toFixed(2)+' s':'Wallet response: not measured'})
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount)
 else mount()

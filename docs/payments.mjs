@@ -78,9 +78,9 @@ function renderInvoice() {
   const manager = draft.role === 'manager'
   const matches = room?.treasury === invoice.room
   const sufficient = balance && BigInt(balance.available) >= BigInt(invoice.amount)
-  $('review-void').hidden = draft.role!=='vendor' || invoice.state!=='open'
+  $('review-void').hidden = deployment.walletQA||deployment.signingEnabled===false||draft.role!=='vendor' || invoice.state!=='open'
   $('review-void').disabled = busy || !ready || Boolean(draft.action)
-  $('review-payment').hidden = !manager || invoice.state !== 'open'
+  $('review-payment').hidden = deployment.walletQA||deployment.signingEnabled===false||!manager || invoice.state !== 'open'
   $('review-payment').disabled = busy || !ready || Boolean(draft.action) || !matches || !sufficient
   $('manager-note').textContent = !manager || invoice.state !== 'open' ? '' :
     !room ? 'Enter a room ID and load the invoice to review payment.' :
@@ -102,10 +102,16 @@ function render() {
     button.setAttribute('aria-pressed', String(button.dataset.role === draft.role))
     button.disabled = busy || !ready
   }
-  $('vendor-view').hidden = draft.role !== 'vendor'
+  const readOnly=deployment.walletQA||deployment.signingEnabled===false
+  $('payment-release-note').hidden=!readOnly
+  $('vendor-view').hidden = draft.role !== 'vendor'||readOnly
+  $('payment-cli').hidden=readOnly
+  $('payment-cli').disabled=readOnly
+  $('payment-wallet').disabled=readOnly
+  for(const node of document.querySelectorAll('.cli-only'))node.hidden=readOnly
   $('room-id-label').hidden = draft.role !== 'manager'
   $('funder-view').hidden = draft.role !== 'funder'
-  $('connect-payment').hidden = draft.role === 'funder'
+  $('connect-payment').hidden = readOnly || draft.role === 'funder'
   $('connect-payment').disabled = busy || !ready || Boolean(draft.action)
   for (const input of vendorForm.elements) {
     if (input.name) input.value = draft.vendor[input.name] || ''
