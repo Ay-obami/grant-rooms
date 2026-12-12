@@ -38,7 +38,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests websocket-client
-      - run: python3 scripts/browser-check.py
+      - run: python3 scripts/browser-check.py --full-testnet
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -2,6 +2,8 @@
 
 This is a testnet release candidate. The public web frontend continues to use the pinned Onyx V1 manifest. Do not edit the production manifest or reuse V1 package addresses until a fresh V2 release has passed signed positive and negative test cases.
 
+The PR preview uses Onyx V2 with Adena signing enabled. Use a disposable Onyx wallet and test GNOT. Choose any valid program name, then test room creation and funding, vendor invoice issuance and settlement, and an authorized governance change. Wallet approvals and chain confirmation are required for changes. The preview deployment is for acceptance testing before promotion to the public site.
+
 ## Reproduce the engineering verification
 
 1. `bash scripts/bootstrap-gno.sh --onyx` installs the pinned compatible release.

@@ -1,4 +1,4 @@
-// Isolated testnet-only wallet acceptance preview. Never promote to production.
+// Onyx signing preview. Keep the version key so saved drafts and pending requests carry over.
 export const deployment=Object.freeze({
   "version": "onyx-v2-wallet-qa",
   "chainId": "onyx-1",
@@ -19,5 +19,5 @@ export const deployment=Object.freeze({
   "requestKeys": true,
   "batches": true,
   "signingEnabled": true,
-  "walletQA": true
+  "testnetPreview": true
 })

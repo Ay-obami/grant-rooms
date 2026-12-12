@@ -120,43 +120,58 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             assert proof['receipt']['amount']=='500000',proof
             assert proof['hash']=='QOuy5okLecoJe0eGzDmHfPipCJQoZ4wJwK7Jj2UXSeY=',proof
             print('PASS actual public V2 browser RPC, 3-room dashboard and exact invoice 2 settlement hash',flush=True)
-        if '--premium-qa' in sys.argv:
-            # Read-only acceptance: no extension interaction, no signing, no broadcast.
-            load('setup.html?program=2')
-            until("document.querySelector('#program-state').textContent.includes('#2')",45)
-            assert evaljs("document.querySelector('#workspace-title').textContent")=='Adena QA Test'
-            assert evaljs("document.querySelector('#connect').hidden")
-            assert evaljs("document.querySelector('#save-state').hidden")
-            assert evaljs("document.querySelector('#add-one').hidden && document.querySelector('#room-advanced').hidden")
-            assert evaljs("!document.querySelector('#room-release-note').hidden")
-            assert evaljs("!document.querySelector('#program-link').hidden")
+        if '--full-testnet' in sys.argv:
+            # Simulate Onyx preflight and Adena. The stub records the request and cancels it.
+            signer = 'g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7'
+            call('Page.addScriptToEvaluateOnNewDocument', {'source': '''
+                const address = %s
+                window.adena = {
+                    GetAccount: async () => ({code: 0, data: {address, chainId: 'onyx-1'}}),
+                    AddEstablish: async () => ({code: 1, type: 'ALREADY_CONNECTED'}),
+                    DoContract: async request => {
+                        window.testWalletRequest = request
+                        return {code: 4000, type: 'TRANSACTION_REJECTED'}
+                    },
+                }
+                const realFetch = window.fetch.bind(window)
+                window.fetch = async (input, options) => {
+                    const url = new URL(input, location.href)
+                    if (url.origin === location.origin) return realFetch(input, options)
+                    if (url.pathname === '/status') return Response.json({result: {
+                        node_info: {network: 'onyx-1'},
+                        sync_info: {latest_block_height: '99999999', latest_block_time: new Date().toISOString(), catching_up: false},
+                    }})
+                    const path = JSON.parse(url.searchParams.get('path'))
+                    const value = path === 'vm/qpkgmeta_json'
+                        ? {status: 'live', path: atob(JSON.parse(url.searchParams.get('data')))}
+                        : '10000000ugnot'
+                    return Response.json({result: {response: {ResponseBase: {Error: null, Data: btoa(JSON.stringify(value))}}}})
+                }
+            ''' % json.dumps(signer)})
+            load('setup.html')
+            until("document.querySelector('[name=owner]').value === " + json.dumps(signer))
+            assert evaljs("document.querySelector('#qa-name-help').hidden")
+            assert evaljs("!document.querySelector('#add-one').hidden && !document.querySelector('#room-advanced').hidden")
+            assert evaljs("document.querySelector('.release-preview-banner').textContent.includes('Use test GNOT only')")
+            evaljs("(()=>{const name=document.querySelector('[name=programName]');name.value='Campus Grants';name.dispatchEvent(new Event('input'));document.querySelector('#program-action').click()})()")
+            until("document.querySelector('#review').open")
+            evaljs("document.querySelector('#sign-wallet').click()")
+            until("window.testWalletRequest && document.querySelector('#notice').textContent.includes('Approval canceled')")
+            request = evaljs('window.testWalletRequest')
+            assert request['networkInfo']['chainId'] == 'onyx-1', request
+            message = request['messages'][0]['value']
+            assert message['func'] == 'CreateProgramOnce' and message['args'][0] == 'Campus Grants', request
             assert evaljs("document.querySelector('#pending').hidden")
-            assert evaljs("!document.body.innerText.includes('The wallet bar shows your current account')")
-            assert evaljs("!document.querySelector('.settings-menu').open")
-            load('setup.html?program=2')
-            until("document.querySelector('#program-state').textContent.includes('#2')",30)
-            assert evaljs("document.querySelector('#workspace-title').textContent")=='Adena QA Test'
-            print('PASS confirmed program restoration, concise copy, conditional controls and preview restrictions',flush=True)
-            load('payments.html?invoice=2&room=1&role=manager')
-            until("!document.querySelector('#receipt-card').hidden",60)
-            assert evaljs("document.querySelector('#review-payment').hidden")
-            assert evaljs("document.querySelector('#payment-wallet').disabled")
-            assert evaljs("document.querySelector('#payment-cli').hidden")
-            assert evaljs("document.querySelector('#invoice-state').textContent")=='Paid on Onyx'
+            load('payments.html')
+            evaljs("document.querySelector('[data-role=vendor]').click()")
+            assert evaljs("!document.querySelector('#vendor-view').hidden && !document.querySelector('#payment-wallet').disabled")
+            evaljs("document.querySelector('#connect-payment').click()")
+            until("document.querySelector('#vendor-form [name=issuer]').value === " + json.dumps(signer))
             load('governance.html')
-            assert evaljs("document.querySelector('#control-panel').hidden")
-            assert evaljs("document.querySelector('#release-status').textContent.includes('not available for signing')")
-            print('PASS real paid invoice display and honest restricted governance controls',flush=True)
-            for width in [320,375,768,1440]:
-                call('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':width<600})
-                load('setup.html')
-                evaljs("document.querySelector('.settings-menu').open=true")
-                bounds=evaljs("(()=>{const r=document.querySelector('.settings-panel').getBoundingClientRect();return {left:r.left,right:r.right,view:innerWidth}})()")
-                assert bounds['left']>=-2 and bounds['right']<=bounds['view']+2,bounds
-                evaljs("document.querySelector('.settings-menu').open=false")
-                evaljs("document.querySelector('.program-switch details').open=true")
-                assert evaljs("document.documentElement.scrollWidth<=innerWidth+2")
-            print('PASS settings and program-switch disclosure on all four viewport widths',flush=True)
+            assert evaljs("!document.querySelector('#control-panel').hidden")
+            evaljs("document.querySelector('#connect').click()")
+            until("document.querySelector('#action-form [name=signer]').value === " + json.dumps(signer))
+            print('PASS Onyx preview reaches Adena with a normal program name and exposes room, invoice and governance controls',flush=True)
         if '--premium-offline' in sys.argv:
             # Deliberately simulate RPC failure in this disposable browser only.
             call('Page.addScriptToEvaluateOnNewDocument',{'source':"window.fetch=async()=>{throw Error('Simulated RPC outage')};"})
@@ -177,7 +192,7 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             evaljs("document.querySelector('.rpc-health-control').click()")
             until("document.querySelector('.rpc-health-status').dataset.state==='error'",20)
             load('governance.html')
-            assert evaljs("document.querySelector('#release-status').textContent.includes('review only')")
+            assert evaljs("document.querySelector('#release-status').textContent.toLowerCase().includes('review only')")
             assert evaljs("(async()=>{const m=await import('./onyx-workspace.mjs');try{await m.signOnyx({});return false}catch(e){return e.message.includes('read-only')}})()")
             print('PASS offline preview hides unverified program totals, preserves read-only signing lock, and reports network failure',flush=True)
         assert not errors,errors

@@ -19,11 +19,11 @@ window.addEventListener('storage', event => {
   if (event.key === key) { preference = ['system','light','dark'].includes(event.newValue) ? event.newValue : 'system'; apply() }
 })
 function mount() {
-  if(deployment.signingEnabled===false||deployment.walletQA){
+  if(deployment.testnetPreview||deployment.signingEnabled===false||deployment.walletQA){
     const banner=document.createElement('aside')
     banner.className='release-preview-banner'
     banner.setAttribute('role','status')
-    banner.textContent=deployment.walletQA?'Testnet preview · Only QA program creation is enabled. Use test funds only.':'Testnet preview · Read-only access.'
+    banner.textContent=deployment.walletQA?'Testnet preview · Only QA program creation is enabled. Use test funds only.':deployment.signingEnabled===false?'Testnet preview · Read-only access.':'Onyx testnet · Use test GNOT only.'
     document.body.prepend(banner)
   }
   const header = document.querySelector('.masthead-inner, .nav-inner')

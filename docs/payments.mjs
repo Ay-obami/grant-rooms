@@ -1,5 +1,6 @@
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
 import {deployment} from './deployment.mjs'
+import {connectWallet} from './adena.mjs'
 import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, realm, recordId, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
 import { readInvoice, readRoom, readSettlement, settlementTransaction, vendor } from './onyx-payments.mjs'
@@ -274,10 +275,9 @@ $('program-lookup').onsubmit = event => {
   } catch (error) { notice(error.message) }
 }
 $('connect-payment').onclick = () => run(async () => {
-  if (!window.adena) throw new Error('Adena is unavailable. You can use gnokey from the action review.')
-  const response = await window.adena.AddEstablish('Grant Rooms')
-  if (response?.code !== 0) throw new Error(response?.message || 'Adena connection was not approved.')
-  const signer = await walletAccount()
+  const account = await connectWallet()
+  if (account.state !== 'connected') throw new Error(account.message)
+  const signer = address(account.address)
   if (draft.role === 'vendor' && !draft.vendor.issuer) change(next => { next.vendor.issuer = signer })
   notice('Adena is connected to Onyx.')
 })

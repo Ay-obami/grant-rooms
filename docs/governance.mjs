@@ -1,4 +1,5 @@
 import {deployment} from './deployment.mjs'
+import {connectWallet} from './adena.mjs'
 import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
 import {address, recordId, micro, walletAccount, signOnyx, cliCommand, txHash, verifyAction} from './onyx-workspace.mjs'
 import {readRoom, readProgram} from './discovery.mjs'
@@ -40,7 +41,12 @@ if(deployment.lifecycle){
  try{pending=JSON.parse(localStorage.getItem(key)||'null')}catch{notice('Local storage is unavailable.')}
 }
 render()
-$('connect').onclick=()=>run(async()=>{if(!window.adena)throw Error('Adena unavailable.');const result=await window.adena.AddEstablish('Grant Rooms');if(result?.code!==0)throw Error(result?.message||'Connection rejected.');form.elements.signer.value=await walletAccount();notice('Wallet connected.')})
+$('connect').onclick=()=>run(async()=>{
+ const account=await connectWallet()
+ if(account.state!=='connected')throw Error(account.message)
+ form.elements.signer.value=address(account.address)
+ notice('Wallet connected.')
+})
 form.onsubmit=e=>{e.preventDefault();run(async()=>{
  const func=form.elements.operation.value,[kind,extra,description]=operations[func],id=recordId(form.elements.id.value),signer=address(form.elements.signer.value.trim())
  const record=kind==='room'?await readRoom(id):await readProgram(id)
