@@ -286,6 +286,58 @@ with isolated_profile() as profile:
                 assert evaljs("document.querySelector('#network-select').value==='onyx'")
                 assert evaljs("(async()=>{const {deployment:d}=await import('./deployment.mjs');return d.chainId==='onyx-1' && d.signingEnabled && !!d.realm})()")
             print('PASS network selector round trips, mainnet signing lock, isolated deployment config and 8 mainnet theme/viewport layouts',flush=True)
+        if '--full-testnet' in sys.argv:
+            # Simulate Onyx preflight and Adena. The stub records the request and cancels it.
+            signer = 'g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7'
+            call('Page.addScriptToEvaluateOnNewDocument', {'source': '''
+                const address = %s
+                window.adena = {
+                    GetAccount: async () => ({code: 0, data: {address, chainId: 'onyx-1'}}),
+                    AddEstablish: async () => ({code: 1, type: 'ALREADY_CONNECTED'}),
+                    DoContract: async request => {
+                        window.testWalletRequest = request
+                        return {code: 4000, type: 'TRANSACTION_REJECTED'}
+                    },
+                }
+                const realFetch = window.fetch.bind(window)
+                window.fetch = async (input, options) => {
+                    const url = new URL(input, location.href)
+                    if (url.origin === location.origin) return realFetch(input, options)
+                    if (url.pathname === '/status') return Response.json({result: {
+                        node_info: {network: 'onyx-1'},
+                        sync_info: {latest_block_height: '99999999', latest_block_time: new Date().toISOString(), catching_up: false},
+                    }})
+                    const path = JSON.parse(url.searchParams.get('path'))
+                    const value = path === 'vm/qpkgmeta_json'
+                        ? {status: 'live', path: atob(JSON.parse(url.searchParams.get('data')))}
+                        : '10000000ugnot'
+                    return Response.json({result: {response: {ResponseBase: {Error: null, Data: btoa(JSON.stringify(value))}}}})
+                }
+            ''' % json.dumps(signer)})
+            load('setup.html')
+            until("document.querySelector('[name=owner]').value === " + json.dumps(signer))
+            assert evaljs("!document.querySelector('#qa-name-help') || document.querySelector('#qa-name-help').hidden")
+            assert evaljs("!document.querySelector('#add-one').hidden && !document.querySelector('#room-advanced').hidden")
+            assert evaljs("document.querySelector('#network-select').value === 'onyx' && !document.querySelector('.release-preview-banner')")
+            evaljs("(()=>{const name=document.querySelector('[name=programName]');name.value='Campus Grants';name.dispatchEvent(new Event('input'));document.querySelector('#program-action').click()})()")
+            until("document.querySelector('#review').open")
+            evaljs("document.querySelector('#sign-wallet').click()")
+            until("window.testWalletRequest && document.querySelector('#notice').textContent.includes('Approval canceled')")
+            request = evaljs('window.testWalletRequest')
+            assert request['networkInfo']['chainId'] == 'onyx-1', request
+            message = request['messages'][0]['value']
+            assert message['func'] == 'CreateProgramOnce' and message['args'][0] == 'Campus Grants', request
+            assert evaljs("document.querySelector('#pending').hidden")
+            load('payments.html')
+            evaljs("document.querySelector('[data-role=vendor]').click()")
+            assert evaljs("!document.querySelector('#vendor-view').hidden && !document.querySelector('#payment-wallet').disabled")
+            evaljs("document.querySelector('#connect-payment').click()")
+            until("document.querySelector('#vendor-form [name=issuer]').value === " + json.dumps(signer))
+            load('governance.html')
+            assert evaljs("!document.querySelector('#control-panel').hidden")
+            evaljs("document.querySelector('#connect').click()")
+            until("document.querySelector('#action-form [name=signer]').value === " + json.dumps(signer))
+            print('PASS public Onyx reaches simulated Adena with a normal program name and exposes room, invoice and governance controls',flush=True)
         if '--premium-offline' in sys.argv:
             # Deliberately simulate RPC failure in this disposable browser only.
             call('Page.addScriptToEvaluateOnNewDocument',{'source':"window.fetch=async()=>{throw Error('Simulated RPC outage')};"})

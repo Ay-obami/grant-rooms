@@ -46,6 +46,7 @@ jobs:
         run: |
           if node --input-type=module -e "import {deployment as d} from './docs/deployment.mjs'; process.exit(d.batches && d.walletOnly && !d.walletQA ? 0 : 1)"; then
             python3 scripts/browser-check.py --skip-layout --batch-ux
+            python3 scripts/browser-check.py --skip-layout --full-testnet
           fi
       - run: node scripts/build-v2-preview.mjs
       - run: GRANT_DOCS_ROOT="$PWD/.tools/v2-preview/docs" python3 scripts/browser-check.py --offline-preview

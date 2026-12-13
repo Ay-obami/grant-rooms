@@ -1,6 +1,6 @@
 # V2 release gates and acceptance protocol
 
-This is a testnet release candidate. The public web frontend continues to use the pinned Onyx V1 manifest. Do not edit the production manifest or reuse V1 package addresses until a fresh V2 release has passed signed positive and negative test cases.
+Onyx V2 public testnet release: the deployed manifest uses V2 package addresses, and the planned signed Adena and payment prevention workflows are complete. See [live acceptance evidence](onyx-release-acceptance.md) and [successful CI run 49180226427](https://github.com/PapyT/grant-rooms/actions/runs/49180226427). The historical deployment protocol below is for reproducing or replacing a deployment, not a request to redeploy existing packages. Mainnet signing stays disabled. Independent operator and downstream developer trials and a security audit remain outstanding.
 
 ## Reproduce the engineering verification
 
