@@ -58,6 +58,17 @@ export async function refreshWallet({force=false}={}) {
   activeRead=(async()=>{try{const account=describeAccount(await timeout(api().GetAccount()));lastWalletReadAt=Date.now();const generation=++balanceGeneration;const previous=snapshot.state==='connected'&&account.state==='connected'&&snapshot.address===account.address&&snapshot.chainId===account.chainId?snapshot.native:null;const next=emit({...account,accountLatencyMs:Math.round(performance.now()-start),native:previous,balanceChecking:account.state==='connected'});void updateBalance(account,generation);return next}catch(e){++balanceGeneration;return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
   try{return await activeRead}finally{activeRead=null}
 }
+// Connection permission propagation can lag behind popup approval. Retry account
+// reads only; never reopen a permission or transaction popup automatically.
+export async function readEstablishedAccount(read, pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+  let account
+  for(const delay of [0,350,800,1600]){
+    if(delay)await pause(delay)
+    account=await read()
+    if(['connected','wrong-network','locked','missing'].includes(account.state))return account
+  }
+  return {...account,message:'Adena accepted the connection request, but the account is still unavailable. '+(account?.message||'')+' Check Connected Apps for the selected account and refresh this page.'}
+}
 export async function connectWallet() {
   if(connecting||signing)return getWalletSnapshot()
   if(!api()?.AddEstablish)throw Error('Install or enable Adena in this browser.')
@@ -69,8 +80,11 @@ export async function connectWallet() {
     emit({state:'connecting',message:'Approve the connection in Adena.'})
     const response=await api().AddEstablish('Grant Rooms')
     if(response?.code!==0&&response?.type!=='ALREADY_CONNECTED'){emit({state:'disconnected',message:walletError(response,'Connection was not approved.')});throw Error(snapshot.message)}
-    return await refreshWallet({force:true})
-  }finally{connecting=false}
+    const account=await readEstablishedAccount(()=>refreshWallet({force:true}))
+    if(account.state!=='connected'&&account.state!=='wrong-network'){emit(account);throw Error(account.message)}
+    return account
+  }catch(error){if(snapshot.state==='connecting')emit({state:'error',message:error.message||'Connection failed. Check Adena and try again.'});throw error}
+  finally{connecting=false}
 }
 export async function freshWalletAccount(){
   const account=await refreshWallet({force:true})

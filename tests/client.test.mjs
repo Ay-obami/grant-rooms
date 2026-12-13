@@ -242,3 +242,17 @@ test('mainnet configuration is isolated and does not permit transactions',async(
  const valid=createRpcClient(m,{now:()=>time,fetcher:async()=>response('gnoland-1')})
  assert.equal(await valid.select(),m.rpc)
 })
+
+test('connection approval tolerates delayed account permission without another popup',async()=>{
+ const {readEstablishedAccount}=await import('../docs/adena.mjs')
+ let reads=0;const delays=[]
+ const account={state:'connected',address:good,chainId:'onyx-1'}
+ const result=await readEstablishedAccount(async()=>++reads<3?{state:'disconnected',message:'NOT_CONNECTED'}:account,async ms=>{delays.push(ms)})
+ assert.deepEqual(result,account);assert.equal(reads,3);assert.deepEqual(delays,[350,800])
+ reads=0
+ const denied=await readEstablishedAccount(async()=>{reads++;return {state:'disconnected',message:'NOT_CONNECTED'}},async()=>{})
+ assert.equal(reads,4);assert.equal(denied.state,'disconnected');assert.match(denied.message,/still unavailable/)
+ reads=0
+ const locked=await readEstablishedAccount(async()=>{reads++;return {state:'locked',message:'Unlock Adena'}},async()=>{})
+ assert.equal(locked.state,'locked');assert.equal(reads,1)
+})
