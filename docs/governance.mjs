@@ -61,7 +61,57 @@ function fields(){
  $('extra-label').firstChild.textContent=extra==='address'?'New wallet address':extra==='amount'?'Threshold (test GNOT)':'Invoice ID'
  form.elements.extra.value='';form.elements.extra.required=Boolean(extra);$('operation-help').textContent=help
 }
-for(const [value,op] of Object.entries(operations))form.elements.operation.add(new Option(op[2],value))
+// Order by scope and lifecycle; keep contract function values unchanged.
+const operationGroups=[
+  [
+    "Program ownership",
+    [
+      "ProposeProgramOwner",
+      "AcceptProgramOwner",
+      "CancelProgramOwnerProposal"
+    ]
+  ],
+  [
+    "Room management",
+    [
+      "ProposeManager",
+      "AcceptManager",
+      "CancelManagerProposal"
+    ]
+  ],
+  [
+    "Spending controls",
+    [
+      "FreezeRoom",
+      "UnfreezeRoom"
+    ]
+  ],
+  [
+    "Invoice approvals",
+    [
+      "SetApprovalThreshold",
+      "ApproveInvoice",
+      "RevokeInvoiceApproval"
+    ]
+  ],
+  [
+    "Room closure and recovery",
+    [
+      "RequestRoomClose",
+      "ApproveRoomClose",
+      "CancelRoomClose",
+      "CloseRoom",
+      "SweepClosedRoom"
+    ]
+  ]
+]
+for(const [label,values] of operationGroups){
+ const group=document.createElement('optgroup');group.label=label
+ for(const value of values)group.append(new Option(operations[value][2],value))
+ form.elements.operation.append(group)
+}
+// Preserve the established default instead of implicitly selecting a transfer.
+form.elements.operation.value='FreezeRoom'
 form.elements.operation.onchange=fields;fields()
 const roomID=new URLSearchParams(location.search).get('room');if(roomID)form.elements.id.value=roomID
 $('release-status').textContent=deployment.lifecycle?(readOnly?'Review only. Governance signing is disabled.':'Changes require approval from the authorized wallet.'):'Governance is unavailable on this network.'

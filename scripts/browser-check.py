@@ -201,6 +201,11 @@ with isolated_profile() as profile:
             load('governance.html')
             assert evaljs("!document.querySelector('#control-panel').hidden")
             assert evaljs("document.querySelector('#action-form').elements.operation.options.length===16")
+            groups=evaljs("Array.from(document.querySelectorAll('#action-form select[name=operation] optgroup')).map(g=>({label:g.label,values:Array.from(g.children).map(o=>o.value)}))")
+            assert groups==[{"label":"Program ownership","values":["ProposeProgramOwner","AcceptProgramOwner","CancelProgramOwnerProposal"]},{"label":"Room management","values":["ProposeManager","AcceptManager","CancelManagerProposal"]},{"label":"Spending controls","values":["FreezeRoom","UnfreezeRoom"]},{"label":"Invoice approvals","values":["SetApprovalThreshold","ApproveInvoice","RevokeInvoiceApproval"]},{"label":"Room closure and recovery","values":["RequestRoomClose","ApproveRoomClose","CancelRoomClose","CloseRoom","SweepClosedRoom"]}],groups
+            assert evaljs("document.querySelector('#action-form').elements.operation.value")=="FreezeRoom"
+            evaljs("document.querySelector('#action-form').elements.operation.value='AcceptProgramOwner';document.querySelector('#action-form').elements.operation.dispatchEvent(new Event('change'))")
+            assert evaljs("document.querySelector('#id-label').textContent.includes('Program ID') && document.querySelector('#extra-label').hidden")
             assert evaljs("document.querySelector('#cli').hidden")
             evaljs("document.querySelector('#action-form').elements.operation.value='SetApprovalThreshold';document.querySelector('#action-form').elements.operation.dispatchEvent(new Event('change'))")
             assert evaljs("document.querySelector('#extra-label').textContent.includes('Threshold')")
