@@ -1,5 +1,6 @@
 """Read-only Chrome workflow checks. Requires requests and websocket-client."""
-import base64, json, os, pathlib, socket, subprocess, sys, tempfile, time
+import base64, json, os, pathlib, shutil, signal, socket, subprocess, sys, tempfile, time
+from contextlib import contextmanager
 import requests, websocket
 root=pathlib.Path(__file__).resolve().parents[1]
 def port():
@@ -13,10 +14,29 @@ for _ in range(50):
     except requests.RequestException:pass
     time.sleep(.1)
 else:raise RuntimeError('HTTP server did not start')
-browser=None
-with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
+@contextmanager
+def isolated_profile():
+    profile=tempfile.mkdtemp(prefix='grant-browser-')
     try:
-        browser=subprocess.Popen([os.getenv('CHROME','google-chrome'),'--headless=new','--disable-gpu','--disable-extensions','--no-first-run','--no-default-browser-check','--remote-debugging-port='+str(debug),'--remote-allow-origins=*','--user-data-dir='+profile,'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        yield profile
+    finally:
+        # Chrome subprocesses may finish writing after the parent exits.
+        # Retry transient cleanup errors, but never conceal persistent failures.
+        for attempt in range(8):
+            try:
+                shutil.rmtree(profile)
+                break
+            except FileNotFoundError:
+                if not os.path.exists(profile):break
+                if attempt==7:raise
+            except OSError:
+                if attempt==7:raise
+            time.sleep(.25*(attempt+1))
+browser=None
+ws=None
+with isolated_profile() as profile:
+    try:
+        browser=subprocess.Popen([os.getenv('CHROME','google-chrome'),'--headless=new','--disable-gpu','--disable-extensions','--no-first-run','--no-default-browser-check','--remote-debugging-port='+str(debug),'--remote-allow-origins=*','--user-data-dir='+profile,'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt')
         for _ in range(80):
             try:
                 pages=[page for page in requests.get(f'http://127.0.0.1:{debug}/json/list',timeout=1).json() if page.get('type')=='page']
@@ -291,10 +311,22 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             print('PASS offline preview hides unverified program totals, preserves read-only signing lock, and reports network failure',flush=True)
         assert not errors,errors
         print('PASS no uncaught JavaScript exceptions',flush=True)
-        ws.close()
     finally:
+        if ws is not None:
+            try:
+                # Gracefully close Chrome and its profile before forced cleanup.
+                ws.send(json.dumps({'id':2147483647,'method':'Browser.close'}))
+            except (OSError,websocket.WebSocketException):pass
+            finally:ws.close()
         if browser:
-            browser.terminate()
             try:browser.wait(timeout=5)
-            except subprocess.TimeoutExpired:browser.kill()
+            except subprocess.TimeoutExpired:
+                browser.terminate()
+                try:browser.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    browser.kill();browser.wait(timeout=5)
+            if os.name!='nt':
+                # Only the isolated Chrome process group created by this test.
+                try:os.killpg(browser.pid,signal.SIGTERM)
+                except ProcessLookupError:pass
         server.terminate();server.wait(timeout=5)

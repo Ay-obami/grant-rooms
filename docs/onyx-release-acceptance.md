@@ -44,18 +44,18 @@ Final reconciliation: allocated 5, funded 5, spent 2, returned 3, native balance
 | Invoice voiding through Adena | Passed invoice 6; payment unavailable for assigned manager |
 | Approval threshold, rejected unapproved payment, successful approval and settlement | Passed |
 | Manager nomination, acceptance, freeze/resume | Passed |
-| Former manager rejection | User reported completing the checks; no independent rejection evidence captured for the extension |
-| Wrong room, insufficient funds, replay | Prior contract/CLI rejection evidence; live extension checks not independently captured in this round |
+| Unauthorized signer / former manager rejection | Wrong connected signer prevented during live UI check; prior local contract evidence includes manager rotation. Specific former-manager extension rejection hash not captured |
+| Wrong room, insufficient funds, replay | Live UI prevention and unchanged chain balances verified; earlier local contract rejection tests passed |
 | Closure, consent and exact fund return | Passed |
-| Owner nomination/acceptance and later deposit sweep | Pending live extension acceptance |
+| Owner nomination/acceptance and later deposit sweep | Passed; program 4 owner changed and closed room 4 sweep independently verified |
 | Mainnet contract deployment | Absent; disabled signing |
-| Primary domain promotion | Original acceptance checklist requires remaining live gates; do not claim completion or silently waive them |
+| Primary domain promotion | All planned live wallet workflows complete; final regression and deployment verification required |
 
 Do not capture secrets. Preserve unresolved intents and transaction hashes. Never automatically resubmit. The public release branch remains independently inspectable; promoting the primary domain requires the remaining gates or an explicit release-scope decision by the maintainer.
 
 ## Additional acceptance: program 4
 
-Research Innovation Fund: room 5 Equipment Grant allocated 2 GNOT, room 6 Research Materials allocated 3 GNOT, both managed by Account 2. Both rooms created individually. Funding batch request 7bb5a6d2-725e-485f-95c5-35499b010d80 independently verified: Kind=FundRoomsBatch, Payload=5:2000000,6:3000000, Amount=5000000. Exact native and tracked balances match; zero spent, untracked or shortfall. Hash not captured. Bulk UX regression passed; live batch room creation remains pending.
+Research Innovation Fund: room 5 Equipment Grant allocated 2 GNOT, room 6 Research Materials allocated 3 GNOT, both managed by Account 2. Both rooms created individually. Funding batch request 7bb5a6d2-725e-485f-95c5-35499b010d80 independently verified: Kind=FundRoomsBatch, Payload=5:2000000,6:3000000, Amount=5000000. Exact native and tracked balances match; zero spent, untracked or shortfall. Hash not captured. Bulk UX regression passed; subsequent live batch room creation verified below.
 
 ## Final acceptance continuation
 
@@ -64,3 +64,13 @@ Batch room creation: request 6bac55bc-fd38-4695-bef9-4eaddcec7bfc, Kind=AddRooms
 Invoice 6 EQU-VOID-001 issued at 1840690 (O32FqZ9/P0exY5O7CroJWp5k8BzzDuhRYD9zGcxbc7k=), voided with chain state independently verified; room 5 remains 2 GNOT. Screenshot and browser account read show assigned manager Account 2 cannot review payment of voided invoice. Void transaction link guUdgijjswLWxcxU/9IbS3nmgaHd8QwcGuyjCrgyrro=; exact call not independently decoded in this round.
 
 Invoice 7 EQU-TEST-002: attempted review on Account 1 while Account 2 was assigned; wallet mismatch prevented signing, invoice remained open, balances unchanged. Account 2 subsequently settled invoice 7 from correct room 5 at 1841272, hash 7NPbcBRRBHcOhgVADOtPWt/2/erB52YFwpmKMk6l0cg=. Decoded PayInvoice(5,7), exact 250000 ugnot receipt, room 5 native 1750000 and spent 250000; room 6 unchanged at 3000000. The screenshot does not establish a wrong-room rejection; retain that gate as pending live UI evidence. Payment UX now places explicit eligibility guidance and pre-signing errors adjacent to payment action. Paid and voided live read-only browser checks passed across 16 layout/theme cases, 19 client tests passed. No contract changes.
+
+## Final live checks
+
+Invoice 8 TRAIN-TEST-001, 0.5 GNOT, authorized room 7: user screenshots demonstrate the wrong-room warning and disabled payment with room 6 selected (3 GNOT available), and insufficient-funding warning and disabled payment with room 7 selected (0 GNOT). Independent chain reads confirm invoice 8 remained open and both balances unchanged. Replay UI check for paid invoice 7 displayed Payment already confirmed. This invoice cannot be paid again; payment action absent, chain state and 0.25 GNOT expenditure unchanged. These are UI prevention checks, distinct from the earlier contract-level rejections.
+
+Program 4 ownership transferred to Account 2 (g1q5grmzdvwd8fz9mltdrdylxdsfjm3uajjs2s0w), pending nominee empty. Chain records preserve four rooms, 5 GNOT funding, 0.25 GNOT spent, 4.75 GNOT available, invoice 7 paid and invoice 8 open. Exact nomination and acceptance hashes not captured; resulting ownership and financial state independently verified.
+
+Closed room 4 later deposit recovery: SweepClosedRoom(4), signed by Account 1, hash r5CemBJaDoBAG+0+Y1OBllQ1+PsFfZcpeMjq1WfV5GQ=, block 1841706, error null. Bank.TransferEvent returned 100000 ugnot from room treasury to owner; RoomFundsReturned tracked=0, untracked=100000. Room remains closed, original funded=5000000, spent=2000000, returned=3000000, native/available/untracked/shortfall=0. Original return accounting unchanged.
+
+All seven-stage plan live transaction and UI acceptance requirements are complete. Two accounts controlled by one tester, not external adoption or a security audit. Mainnet remains disabled. Latest GitHub CI run 49177602768: client and browser jobs passed; all local-chain contract assertions and V2 browser assertions passed, but realm job exited 1 due to a Chrome temporary profile cleanup race (Directory not empty). Test harness now uses graceful Chrome shutdown, isolated process-group cleanup on Linux and bounded retry of directory removal. Persistent cleanup errors remain failures. Final regression required on corrected harness.
