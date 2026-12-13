@@ -231,6 +231,19 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             assert 'fully funded' in evaljs("document.querySelector('#bulk-overview').textContent")
             evaljs("localStorage.removeItem("+json.dumps(key)+");window.dispatchEvent(new StorageEvent('storage',{key:"+json.dumps(key)+"}))")
             print('PASS visible batch UX, 3-room limit, explicit totals, editable deposits, fully-funded state and 8 responsive/theme layouts; no signing',flush=True)
+        if '--payment-guidance' in sys.argv:
+            # Actual Onyx records, read only; no wallet signatures or broadcasts.
+            for invoice,room,expected in [('6','5','This invoice is voided'),('7','5','Payment already confirmed')]:
+                load(f'payments.html?invoice={invoice}&room={room}&role=manager')
+                until("!document.querySelector('#invoice-card').hidden && document.querySelector('#manager-note').textContent.includes("+json.dumps(expected)+")",60)
+                assert evaljs("document.querySelector('#review-payment').hidden && !document.querySelector('#invoice-action-area').hidden")
+                for width in [320,375,768,1440]:
+                    call('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':width<600})
+                    for theme in ['light','dark']:
+                        evaljs("document.querySelector('#theme-select').value='"+theme+"';document.querySelector('#theme-select').dispatchEvent(new Event('change'))")
+                        assert evaljs("document.documentElement.scrollWidth<=innerWidth+2")
+                        assert evaljs("(()=>{const n=document.querySelector('#manager-note');const r=n.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+2&&n.closest('#invoice-action-area')!==null})()")
+            print('PASS live paid/voided invoice guidance, payment controls hidden and 16 responsive/theme layouts',flush=True)
         if '--network-switch' in sys.argv:
             # No extension, no signatures, no broadcast. Check actual navigation and isolation.
             for width in [320,375,768,1440]:

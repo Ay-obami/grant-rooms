@@ -256,3 +256,26 @@ test('connection approval tolerates delayed account permission without another p
  const locked=await readEstablishedAccount(async()=>{reads++;return {state:'locked',message:'Unlock Adena'}},async()=>{})
  assert.equal(locked.state,'locked');assert.equal(reads,1)
 })
+
+
+import {paymentEligibility} from '../docs/payment-eligibility.mjs'
+test('payment eligibility explains rejection at the payment action',()=>{
+ const invoice={state:'open',room:'treasury5',amount:'250000'}
+ const room={treasury:'treasury5',manager:'manager'}
+ const balance={available:'2000000'}
+ const lifecycle={closed:'0',frozen:'0',approvalThreshold:'0'}
+ const wallet={state:'connected',address:'manager'}
+ const base={invoice,room,balance,lifecycle,wallet,walletOnly:true}
+ const check=(change,pattern)=>{const result=paymentEligibility({...base,...change});assert.equal(result.blocked,true);assert.match(result.message,pattern)}
+ assert.equal(paymentEligibility(base).blocked,false)
+ check({invoice:{...invoice,state:'paid'}},/cannot be paid again/)
+ check({invoice:{...invoice,state:'voided'}},/voided/)
+ check({room:{...room,treasury:'treasury6'}},/different room/)
+ check({balance:{available:'0'}},/Insufficient/)
+ check({wallet:{...wallet,address:'owner'}},/not the assigned manager/)
+ check({wallet:{state:'locked'}},/unlock/)
+ check({lifecycle:{...lifecycle,frozen:'1'}},/paused/)
+ check({balance:null},/unknown/)
+ const approval=paymentEligibility({...base,lifecycle:{...lifecycle,approvalThreshold:'250000'}})
+ assert.equal(approval.blocked,false);assert.match(approval.message,/Owner approval/)
+})

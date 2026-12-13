@@ -244,3 +244,13 @@ dialog dd:last-child {margin-bottom:0}
 .individual-tools .room-tools{margin-top:.7rem}
 #review-details dd{white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:600px){.bulk-step .button{width:100%}.add-many{flex:1 1 100%}.add-many .button{flex:1}.room-toolbar{align-items:stretch}}
+
+/* Payment guidance is tied to the action, not the distant page heading. */
+.invoice-action-area{margin-top:1rem;padding:.85rem;border:1px solid var(--border);background:var(--control);border-radius:.75rem;display:grid;gap:.6rem}
+.invoice-action-area .panel-actions{margin:0}
+.invoice-action-area .panel-actions:not(:has(> :not([hidden]))){display:none}
+.payment-guidance{font-size:.82rem;line-height:1.55;overflow-wrap:anywhere;margin:0}
+.payment-guidance:empty{display:none}
+.payment-guidance[data-tone=warning]{color:var(--warning);background:var(--warning-bg);padding:.65rem;border-radius:.45rem}
+.payment-guidance[data-tone=positive]{color:var(--positive)}
+.invoice-links{margin-top:.85rem}

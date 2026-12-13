@@ -1,4 +1,5 @@
 import {withWalletLock} from './acceptance.mjs'
+import {paymentEligibility} from './payment-eligibility.mjs'
 import {getWalletSnapshot,isCanceled} from './adena.mjs'
 import {readRoomLifecycle} from './discovery.mjs'
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
@@ -31,9 +32,10 @@ function change(update) {
   draft = next
 }
 
-function notice(message, action = false) {
-  $(action ? 'action-notice' : 'payment-notice').textContent = message
+function notice(message, action = false, inline = false) {
+  $(action ? 'action-notice' : inline ? 'payment-inline-error' : 'payment-notice').textContent = message
 }
+function clearInvoiceNotice(){notice('');notice('',false,true)}
 
 function url(id, room) {
   const params = new URLSearchParams({ invoice: id })
@@ -79,18 +81,16 @@ function renderInvoice() {
   link($('native-invoice'), ledgerWeb + ':invoice/' + invoice.id)
   link($('share-invoice'), url(invoice.id, room?.id || draft.room))
   const manager = draft.role === 'manager'
-  const matches = room?.treasury === invoice.room
-  const sufficient = balance && BigInt(balance.available) >= BigInt(invoice.amount)
-  $('review-void').hidden = deployment.walletQA||deployment.signingEnabled===false||draft.role!=='vendor' || invoice.state!=='open'
-  $('review-void').disabled = busy || !ready || Boolean(draft.action)
-  $('review-payment').hidden = deployment.walletQA||deployment.signingEnabled===false||!manager || invoice.state !== 'open'
-  const inactive=lifecycle&&(lifecycle.closed==='1'||lifecycle.frozen==='1')
-  $('review-payment').disabled = busy || !ready || Boolean(draft.action) || !matches || !sufficient||Boolean(inactive)
-  $('manager-note').textContent = !manager || invoice.state !== 'open' ? '' :
-    !room ? 'Enter a room ID and load the invoice to review payment.' :
-    !matches ? 'This invoice is assigned to a different room.' :
-    inactive ? 'This room is closed or spending is paused.' :
-    !sufficient ? 'This room has insufficient available funding.' : lifecycle&&BigInt(lifecycle.approvalThreshold)>0n&&BigInt(invoice.amount)>=BigInt(lifecycle.approvalThreshold)?'This invoice requires the program owner’s approval before payment.':''
+  const readOnly=deployment.walletQA||deployment.signingEnabled===false
+  const active=getWalletSnapshot()
+  const status=paymentEligibility({invoice,room,balance,lifecycle,wallet:active,walletOnly:deployment.walletOnly})
+  $('review-void').hidden=readOnly||draft.role!=='vendor'||invoice.state!=='open'
+  $('review-void').disabled=busy||!ready||Boolean(draft.action)
+  $('review-payment').hidden=readOnly||!manager||invoice.state!=='open'
+  $('review-payment').disabled=busy||!ready||Boolean(draft.action)||status.blocked
+  $('manager-note').textContent=manager&&!readOnly?status.message:''
+  $('manager-note').dataset.tone=status.tone
+  $('invoice-action-area').hidden=readOnly||(!manager&&$('review-void').hidden)
   if (receipt) {
     terms($('receipt-terms'), [
       ['Verified paying room', receipt.room], ['Recipient', receipt.recipient],
@@ -150,11 +150,11 @@ function render() {
   renderInvoice()
 }
 
-async function run(work) {
+async function run(work, inline=false) {
   if (busy || !ready) return
   busy = true
   render()
-  try { await work() } catch (error) { notice(error.message || 'Could not complete the action.', Boolean(draft.action)) }
+  try { await work() } catch (error) { notice(error.message || 'Could not complete the action.', Boolean(draft.action), inline) }
   finally { busy = false; render() }
 }
 
@@ -213,34 +213,35 @@ async function issueReview(event) {
 }
 
 async function paymentReview() {
+  clearInvoiceNotice()
   await run(async () => {
     if (draft.action) return
     await inspect()
     const { invoice, room, balance, lifecycle } = current
-    if (invoice.state !== 'open' || room?.treasury !== invoice.room || !balance || BigInt(balance.available) < BigInt(invoice.amount)||lifecycle&&(lifecycle.closed==='1'||lifecycle.frozen==='1')) {
-      throw new Error('The invoice is not payable from this room at its current balance.')
-    }
+    const status=paymentEligibility({invoice,room,balance,lifecycle,wallet:getWalletSnapshot(),walletOnly:deployment.walletOnly})
+    if(status.blocked)throw Error(status.message)
     openReview({ func: 'PayInvoice', pkg: realm, title: 'Pay invoice #' + invoice.id + ' · ' + invoice.reference,
       args: [room.id, invoice.id], owner: room.manager, send: '' }, [
       ['Paying room', room.name + ' · #' + room.id], ['Room treasury', room.treasury],
       ['Vendor recipient', invoice.recipient], ['Amount', gnot(invoice.amount) + ' test GNOT from the treasury'],
     ])
-  })
+  },true)
 }
 
 $('review-void').onclick = () => run(async () => {
+  clearInvoiceNotice()
   await inspect()
   const invoice=current.invoice
   if(invoice.state!=='open')throw new Error('Only an open invoice can be voided.')
   const roomId=recordId(draft.room||draft.vendor.grantRoom||'');const room=await readRoom(roomId);if(room.treasury!==invoice.room)throw Error('Select the grant room assigned to this invoice.')
   openReview({func:'VoidInvoice',pkg:vendor,title:'Void invoice #'+invoice.id,args:[invoice.id],owner:invoice.issuer,send:'',roomId},[['Invoice',invoice.reference],['Action','Permanently void this unpaid invoice']])
-})
+},true)
 function stage(action) {
   const stored = saved()
   if (JSON.stringify(stored)!==JSON.stringify(draft)||stored?.action || draft.action) throw new Error('A saved action is pending. Verify it before sending another.')
   change(next => { next.action = { ...action, hash: '' }; next.last = null })
   $('payment-review').close()
-  notice('')
+  clearInvoiceNotice()
   notice('', true)
   render()
   $('payment-action').scrollIntoView({ block: 'nearest' })
@@ -268,10 +269,11 @@ async function applyConfirmed(result,hash){
 
 vendorForm.addEventListener('submit', issueReview)
 vendorForm.addEventListener('input', event => {change(next => { next.vendor[event.target.name] = event.target.value });if(event.target.name==='issuer'){const a=getWalletSnapshot();$('connect-payment').hidden=a.state!=='connected'||draft.vendor.issuer===a.address}})
-lookup.addEventListener('input', event => { change(next => { next[event.target.name] = event.target.value }); current = null; renderInvoice() })
-lookup.addEventListener('submit', event => { event.preventDefault(); notice(''); run(inspect) })
+lookup.addEventListener('input', event => { clearInvoiceNotice(); change(next => { next[event.target.name] = event.target.value }); current = null; renderInvoice() })
+lookup.addEventListener('submit', event => { event.preventDefault(); clearInvoiceNotice(); run(inspect) })
 for (const button of document.querySelectorAll('[data-role]')) {
   button.onclick = () => {
+    clearInvoiceNotice()
     change(next => { next.role = button.dataset.role })
     current = null
     render()
@@ -286,7 +288,7 @@ $('program-lookup').onsubmit = event => {
   } catch (error) { notice(error.message) }
 }
  $('connect-payment').onclick=()=>run(async()=>{const signer=await walletAccount();if(draft.vendor.issuer&&draft.vendor.issuer!==signer&&!confirm('Use the connected wallet as the invoice recipient?'))return;change(next=>{next.vendor.issuer=signer});notice('')})
-window.addEventListener('grant-wallet-state',e=>{if(busy||!ready||draft.action)return;const a=e.detail;if(a.state==='connected'&&draft.role==='vendor'&&!draft.vendor.issuer){change(next=>{next.vendor.issuer=a.address});render()}else $('connect-payment').hidden=deployment.walletQA||deployment.signingEnabled===false||draft.role!=='vendor'||a.state!=='connected'||draft.vendor.issuer===a.address})
+window.addEventListener('grant-wallet-state',e=>{if(busy||!ready||draft.action)return;const a=e.detail;if(a.state==='connected'&&draft.role==='vendor'&&!draft.vendor.issuer){change(next=>{next.vendor.issuer=a.address});render()}else $('connect-payment').hidden=deployment.walletQA||deployment.signingEnabled===false||draft.role!=='vendor'||a.state!=='connected'||draft.vendor.issuer===a.address;renderInvoice()})
 $('review-payment').onclick = paymentReview
 $('payment-cancel').onclick = () => $('payment-review').close()
 $('payment-cli').onclick = () => {
@@ -324,7 +326,7 @@ async function signReviewed(action){
 $('payment-wallet').onclick=()=>{
   const action=reviewed
   $('payment-review').close()
-  run(async()=>{if(!action)throw Error('Review the transaction first.');await withWalletLock(()=>signReviewed(action))})
+  run(async()=>{if(!action)throw Error('Review the transaction first.');clearInvoiceNotice();await withWalletLock(()=>signReviewed(action))},action?.func==='PayInvoice'||action?.func==='VoidInvoice')
 }
 $('verify-payment').onclick = () => {
   const value = $('payment-hash').value

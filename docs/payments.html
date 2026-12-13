@@ -66,10 +66,15 @@
         <article id="invoice-card" class="room-card role-panel" hidden>
           <div class="panel-header"><h3 id="invoice-heading"></h3><span id="invoice-state"></span></div>
           <dl id="invoice-terms" class="term-list"></dl>
-          <p id="manager-note" class="notice"></p>
-          <div class="panel-actions">
-            <button type="button" class="button button-primary" id="review-payment" hidden>Review payment</button>
-            <button type="button" class="button button-outline" id="review-void" hidden>Void invoice</button>
+          <div id="invoice-action-area" class="invoice-action-area" hidden>
+            <p id="manager-note" class="payment-guidance" role="status" aria-live="polite"></p>
+            <p id="payment-inline-error" class="payment-guidance" data-tone="warning" role="alert"></p>
+            <div class="panel-actions">
+              <button type="button" class="button button-primary" id="review-payment" aria-describedby="manager-note payment-inline-error" hidden>Review payment</button>
+              <button type="button" class="button button-outline" id="review-void" aria-describedby="payment-inline-error" hidden>Void invoice</button>
+            </div>
+          </div>
+          <div class="panel-actions invoice-links">
             <a id="native-invoice">Public invoice</a>
             <a id="share-invoice">Share invoice</a>
           </div>
