@@ -45,7 +45,29 @@
       </section>
       <section class="workspace-panel" aria-labelledby="rooms-title">
         <div class="panel-header"><div><h2 id="rooms-title">Grant rooms</h2><p>Each room has its own spending limit, manager and treasury.</p></div></div>
-        <p id="room-release-note" class="inline-info" hidden>Room creation and funding are unavailable with this access level.</p><div class="room-tools"><button type="button" class="button button-primary" id="add-one">Add room</button><button type="button" class="button button-outline" id="refresh">Refresh balances</button></div><details id="room-advanced" class="quiet-details"><summary>Bulk actions</summary><div class="room-tools"><label>Number of rooms<input id="room-count" type="number" min="1" max="50" step="1" value="2"></label><button type="button" class="button button-outline" id="add-count">Add rooms</button><button type="button" class="button button-outline" id="next-room">Review next room</button><button type="button" class="button button-outline" id="plan-deposits">Plan remaining funding</button><button type="button" class="button button-outline" id="next-deposit">Review next deposit</button><button type="button" class="button button-outline" id="batch-rooms" hidden>Review room batch</button><button type="button" class="button button-outline" id="batch-fund" hidden>Review funding batch</button></div></details><div id="empty-rooms" class="empty-state">
+        <p id="room-release-note" class="inline-info" hidden>Room creation and funding are unavailable with this access level.</p>
+        <div class="room-toolbar room-tools">
+          <button type="button" class="button button-outline" id="add-one">Add a room</button>
+          <div id="add-many" class="add-many"><label for="room-count">Room count<input id="room-count" type="number" min="1" max="50" step="1" value="2"></label><button type="button" class="button button-outline" id="add-count">Add room drafts</button></div>
+          <button type="button" class="button button-outline" id="refresh">Refresh balances</button>
+        </div>
+        <div id="bulk-workflow" class="bulk-workflow" hidden>
+          <div class="bulk-heading"><div><h3>Ready for your next step?</h3><p id="bulk-overview" aria-live="polite"></p></div></div>
+          <section id="create-batch-panel" class="bulk-step" hidden>
+            <div><h4>1. Create rooms</h4><p id="create-batch-summary"></p></div>
+            <button type="button" class="button button-primary" id="batch-rooms">Review room batch</button>
+          </section>
+          <section id="fund-batch-panel" class="bulk-step" hidden>
+            <div><h4>2. Fund confirmed rooms</h4><p id="fund-batch-summary"></p></div>
+            <button type="button" class="button button-primary" id="batch-fund">Review funding batch</button>
+          </section>
+          <p id="batch-limit" class="context-help">One approval covers up to 3 rooms. Each batch commits in full or not at all. Larger groups require separate approvals.</p>
+        </div>
+        <details id="room-advanced" class="quiet-details individual-tools"><summary>Individual actions and deposit planning</summary><p class="context-help">Use these controls to process rooms separately or edit deposit amounts before review.</p><div class="room-tools">
+          <button type="button" class="button button-outline" id="next-room">Review next room individually</button>
+          <button type="button" class="button button-outline" id="plan-deposits">Fill remaining deposit amounts</button>
+          <button type="button" class="button button-outline" id="next-deposit">Review next deposit individually</button>
+        </div></details><div id="empty-rooms" class="empty-state">
           <span class="empty-symbol" aria-hidden="true">+</span><strong>No grant rooms yet</strong><p id="rooms-empty-copy">Add a room to plan its first budget.</p>
         </div>
         <div id="rooms"></div>

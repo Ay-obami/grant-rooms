@@ -71,7 +71,8 @@ function renderRoom(room, index, locked) {
   card.querySelector('.planned').textContent = planned(room.allocation)
   card.querySelector('.funded').textContent = gnot(room.funded || '0')
   card.querySelector('.available').textContent = room.id && room.available != null ? gnot(room.available) : '—'
-  card.querySelector('.deposit').hidden = !room.id||Boolean(deployment.walletQA)||deployment.signingEnabled===false
+  const fullyFunded=Boolean(room.id&&BigInt(room.funded||'0')>=BigInt(micro(room.allocation)))
+  card.querySelector('.deposit').hidden = !room.id||fullyFunded||Boolean(deployment.walletQA)||deployment.signingEnabled===false
   link(card.querySelector('.public-room'), room.id && ledgerWeb + ':room/' + room.id)
   for (const field of card.querySelectorAll('input')) {
     field.value = room[field.name] || ''
@@ -80,12 +81,13 @@ function renderRoom(room, index, locked) {
       edit(() => { draft.rooms[index][field.name] = field.value })
       if (field.name === 'allocation') card.querySelector('.planned').textContent = planned(field.value)
       if (field.name === 'name') card.querySelector('h3').textContent = field.value || 'Room ' + (index + 1)
-      if(field.name==='deposit')$('next-deposit').disabled=!draft.rooms.some(r=>r.id&&r.deposit&&BigInt(r.funded||0)<BigInt(micro(r.allocation)))
+      updateBulkControls(locked)
     })
   }
   const action = card.querySelector('.room-action')
-  action.textContent = room.id ? 'Review deposit' : 'Review room'
-  action.hidden=Boolean(deployment.walletQA||deployment.signingEnabled===false)
+  action.textContent = room.id ? 'Review this deposit' : 'Review this room'
+  action.classList.replace('button-primary','button-outline')
+  action.hidden=fullyFunded||Boolean(deployment.walletQA||deployment.signingEnabled===false)
   action.disabled = locked || !draft.programId || Boolean(room.id && BigInt(room.funded || '0') >= BigInt(micro(room.allocation)))
   action.addEventListener('click', () => review(room.id ? 'FundRoom' : 'AddRoom', index))
   const remove = card.querySelector('.remove-room')
@@ -95,6 +97,45 @@ function renderRoom(room, index, locked) {
   return card
 }
 
+function remaining(room){
+  return room.id?BigInt(micro(room.allocation))-BigInt(room.funded||0):0n
+}
+function eligibleRooms(creating){
+  return draft.rooms.flatMap((r,i)=>(creating?!r.id:r.id&&remaining(r)>0n&&r.deposit)?[i]:[])
+}
+function fillRemainingDeposits(){
+  change(()=>{for(const room of draft.rooms)if(room.id){const n=remaining(room);room.deposit=n>0n?amountInput(n.toString()):''}})
+}
+function updateBulkControls(locked=!ready||busy||Boolean(draft.pending)){
+  const readOnly=Boolean(deployment.walletQA)||deployment.signingEnabled===false
+  const drafts=draft.rooms.filter(r=>!r.id)
+  const unfunded=draft.rooms.filter(r=>r.id&&remaining(r)>0n)
+  const planned=unfunded.filter(r=>r.deposit)
+  const funding=planned.length?planned:unfunded
+  const available=Boolean(deployment.batches)&&!readOnly
+  const create=drafts.length
+  const count=funding.length
+  const amount=(rooms,read)=>{try{return gnot(rooms.reduce((sum,r)=>sum+read(r),0n).toString())+' test GNOT'}catch{return 'Check amounts'}}
+  const allocation=amount(drafts,r=>BigInt(micro(r.allocation)))
+  const total=amount(funding,r=>planned.length?BigInt(micro(r.deposit)):remaining(r))
+  const first=amount(funding.slice(0,3),r=>planned.length?BigInt(micro(r.deposit)):remaining(r))
+  const approvals=n=>Math.ceil(n/3)+' wallet approval'+(n>3?'s':'')+' (one per batch)'
+  $('bulk-workflow').hidden=!available||!draft.rooms.length
+  $('create-batch-panel').hidden=!available||!create
+  $('fund-batch-panel').hidden=!available||!count
+  $('bulk-overview').textContent=drafts.length+' draft'+(drafts.length===1?'':'s')+' · '+(draft.rooms.length-drafts.length)+' confirmed · '+(draft.rooms.length-drafts.length-unfunded.length)+' fully funded'
+  $('create-batch-summary').textContent=!draft.programId?'Create the program first. '+create+' room drafts saved.':create+' room'+(create===1?'':'s')+' · '+allocation+' planned · '+approvals(create)+(create>3?'. Next batch: 3 rooms.':'')
+  $('fund-batch-summary').textContent=count+' room'+(count===1?'':'s')+' · '+total+' '+(planned.length?'planned deposit':'remaining funding')+' · '+approvals(count)+(count>3?'. Next batch: '+first+'.':'')+(planned.length&&planned.length<unfunded.length?' · '+(unfunded.length-planned.length)+' other room(s) not included.':'')
+  $('batch-limit').hidden=!create&&!count
+  if(!create&&!count)$('bulk-overview').textContent='All confirmed rooms are fully funded. Add room drafts to extend this program.'
+  $('batch-rooms').textContent=create>3?'Review next 3 rooms':create===1?'Review room creation':'Review all '+create+' rooms'
+  $('batch-fund').textContent=(count>3?'Review next 3 deposits':count===1?'Review funding':'Review funding for '+count+' rooms')
+  $('batch-rooms').disabled=locked||!draft.programId||!create||!available
+  $('batch-fund').disabled=locked||!count||!available
+  $('next-room').disabled=locked||readOnly||!draft.programId||!create
+  $('plan-deposits').disabled=locked||readOnly||!unfunded.length
+  $('next-deposit').disabled=locked||readOnly||!planned.length
+}
 function updateOwnerAction(wallet){const node=$('connect');node.hidden=Boolean(draft.programId)||wallet.state!=='connected'||draft.owner===wallet.address;node.textContent='Use connected wallet'}
 function render() {
   const locked = !ready || busy || Boolean(draft.pending)
@@ -111,6 +152,7 @@ function render() {
   $('room-release-note').hidden=!roomReadOnly
   $('room-release-note').textContent='Room creation and funding are unavailable with this access level.'
   $('room-advanced').hidden=roomReadOnly
+  $('add-many').hidden=roomReadOnly
   $('add-one').hidden=roomReadOnly
   $('add-one').disabled=locked||roomReadOnly
   for(const node of document.querySelectorAll('.cli-only'))node.hidden=cliDisabled
@@ -122,13 +164,7 @@ function render() {
   $('empty-rooms').querySelector('.empty-symbol').hidden=roomReadOnly
   $('new-program').hidden = !draft.programId&&!draft.programName&&!draft.rooms.length
   $('new-program').disabled = locked
-  $('next-room').disabled=locked||!draft.programId||!draft.rooms.some(room=>!room.id)
-  $('plan-deposits').disabled=locked||!draft.rooms.some(room=>room.id&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
-  $('next-deposit').disabled=locked||!draft.rooms.some(room=>room.id&&room.deposit&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
-  $('batch-rooms').hidden=!deployment.batches
-  $('batch-fund').hidden=!deployment.batches
-  $('batch-rooms').disabled=locked||!draft.programId||!draft.rooms.some(r=>!r.id)
-  $('batch-fund').disabled=locked||!draft.rooms.some(r=>r.id&&r.deposit)
+  updateBulkControls(locked)
   renderArchives()
   for (const node of $('restore-program').elements) node.disabled = locked
   $('program-action').hidden = Boolean(draft.programId)
@@ -214,7 +250,8 @@ function showReview(action){
 function makeBatch(kind){
   if(!deployment.batches||draft.pending||busy||!ready)throw Error('Batch actions are not enabled.')
   const creating=kind==='AddRoomsBatch'
-  const indices=draft.rooms.flatMap((r,i)=>(creating?!r.id:r.id&&r.deposit)?[i]:[]).slice(0,3)
+  const eligible=eligibleRooms(creating)
+  const indices=eligible.slice(0,3)
   if(!indices.length)throw Error('No eligible rooms.')
   const individual=indices.map(i=>makeAction(creating?'AddRoom':'FundRoom',i))
   const entries=individual.map(a=>{
@@ -222,14 +259,15 @@ function makeBatch(kind){
     return a.args[0]+':'+a.send.replace('ugnot','')
   }).join(creating?'\n':',')
   const total=creating?0n:individual.reduce((sum,a)=>sum+BigInt(a.send.replace('ugnot','')),0n)
+  const allocation=creating?individual.reduce((sum,a)=>sum+BigInt(a.args[4]),0n):0n
   if(total>9223372036854775807n)throw Error('Batch amount exceeds integer limit.')
   return keyedAction({func:kind,indices,owner:individual[0].owner,send:creating?'':total+'ugnot',args:creating?[draft.programId,entries]:[entries],
    title:creating?'Create '+indices.length+' rooms atomically':'Fund '+indices.length+' rooms atomically',
    gasWanted:'50000000',gasFee:'500000ugnot',maxDeposit:'5000000ugnot',
-   details:[...individual.flatMap((a,i)=>[['Entry '+(i+1),a.details.map(([k,v])=>k+': '+v).join(' · ')] ]),['Fees','Review network fees and storage costs in your wallet'],['Atomicity','All entries commit or all roll back']]})
+   details:[['This transaction',indices.length+' of '+eligible.length+' selected rooms'],[creating?'Total planned allocation':'Total treasury deposit',gnot((creating?allocation:total).toString())+' test GNOT'],...individual.flatMap((a,i)=>[['Room '+(i+1),a.details.map(([k,v])=>k+': '+v).join('\n')]]),['Wallet approvals','1 for this batch'+(eligible.length>3?'; '+(eligible.length-indices.length)+' room(s) remain for later review':'')],['Fees','Actual fees and storage costs are shown in Adena'],['Atomicity','All entries commit or all roll back']]})
 }
 $('batch-rooms').onclick=()=>{try{showReview(makeBatch('AddRoomsBatch'))}catch(e){fail(e)}}
-$('batch-fund').onclick=()=>{try{showReview(makeBatch('FundRoomsBatch'))}catch(e){fail(e)}}
+$('batch-fund').onclick=()=>{try{if(!eligibleRooms(false).length) {fillRemainingDeposits();render()}showReview(makeBatch('FundRoomsBatch'))}catch(e){fail(e)}}
 function stage(action) {
   const current = load()
   if (JSON.stringify(current) !== JSON.stringify(draft)) {
@@ -280,7 +318,8 @@ async function applyConfirmed(result,hash){
     if(hash)draft.used.push(hash)
     draft.pending = null
   })
-  say(kind==='CreateProgram'?'Program created successfully.':kind==='AddRoom'?'Room created successfully.':'Transaction confirmed.')
+  say('',true)
+  say(kind==='CreateProgram'?'Program created successfully.':kind==='AddRoom'?'Room created successfully.':kind==='AddRoomsBatch'?result.rooms.length+' rooms created in one confirmed batch.':kind==='FundRoomsBatch'?result.rooms.length+' rooms funded in one confirmed batch.':'Transaction confirmed.')
   if (kind === 'FundRoom') await refresh([draft.rooms[pending.index]])
   if(kind==='AddRoomsBatch')await refresh()
 }
@@ -321,7 +360,7 @@ $('restore-archive').onclick=()=>process(async()=>{
  say('Archived draft restored. Refresh and verify committed state before funding.')
 })
 $('next-room').onclick=()=>{const i=draft.rooms.findIndex(r=>!r.id);if(i>=0)review('AddRoom',i)}
-$('plan-deposits').onclick=()=>{if(!confirm('Fill the remaining planned allocation for each existing room. This does not transfer funds; every deposit requires review and signature.'))return;edit(()=>{for(const room of draft.rooms)if(room.id){const remain=BigInt(micro(room.allocation))-BigInt(room.funded||0);room.deposit=remain>0n?amountInput(remain.toString()):''}});render();say('Deposits planned. Review and sign each one individually.')}
+$('plan-deposits').onclick=()=>{try{if(!confirm('Fill all remaining deposit amounts? This only prepares the amounts, and does not transfer funds.'))return;fillRemainingDeposits();render();say('Deposits prepared. Review a funding batch or an individual deposit.')}catch(e){fail(e)}}
 $('next-deposit').onclick=()=>{const i=draft.rooms.findIndex(r=>r.id&&r.deposit&&BigInt(r.funded||0)<BigInt(micro(r.allocation)));if(i>=0)review('FundRoom',i)}
 function archiveDraft() {
   if (draft.pending) throw new Error('Resolve the pending transaction before switching programs.')

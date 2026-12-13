@@ -39,7 +39,7 @@ Final reconciliation: allocated 5, funded 5, spent 2, returned 3, native balance
 | --- | --- |
 | Normal-name creation, individual room and funding | Passed actual Adena and chain checks |
 | Wallet cancellation and recovery | Earlier isolated wallet build and automated tests; account connection recovered on current build |
-| Atomic room/funding batches through Adena | Pending live extension acceptance; existing contract and client tests are distinct evidence |
+| Atomic room/funding batches through Adena | Funding passed on program 4; room creation batch still pending |
 | Vendor issuance and separate-manager settlement | Passed with two tester-controlled accounts |
 | Invoice voiding through Adena | Pending |
 | Approval threshold, rejected unapproved payment, successful approval and settlement | Passed |
@@ -52,3 +52,7 @@ Final reconciliation: allocated 5, funded 5, spent 2, returned 3, native balance
 | Primary domain promotion | Original acceptance checklist requires remaining live gates; do not claim completion or silently waive them |
 
 Do not capture secrets. Preserve unresolved intents and transaction hashes. Never automatically resubmit. The public release branch remains independently inspectable; promoting the primary domain requires the remaining gates or an explicit release-scope decision by the maintainer.
+
+## Additional acceptance: program 4
+
+Research Innovation Fund: room 5 Equipment Grant allocated 2 GNOT, room 6 Research Materials allocated 3 GNOT, both managed by Account 2. Both rooms created individually. Funding batch request 7bb5a6d2-725e-485f-95c5-35499b010d80 independently verified: Kind=FundRoomsBatch, Payload=5:2000000,6:3000000, Amount=5000000. Exact native and tracked balances match; zero spent, untracked or shortfall. Hash not captured. Bulk UX regression passed; live batch room creation remains pending.

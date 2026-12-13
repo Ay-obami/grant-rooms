@@ -186,6 +186,51 @@ with tempfile.TemporaryDirectory(prefix='grant-browser-') as profile:
             assert evaljs("document.querySelector('#extra-label').textContent.includes('Threshold')")
             assert evaljs("!document.querySelector('#extra-label').hidden")
             print('PASS invoice and all sixteen governance controls visible, contextual inputs and Adena-only signing',flush=True)
+        if '--batch-ux' in sys.argv:
+            # Disposable local workspace: no extension, no signatures, no broadcast.
+            load('setup.html')
+            key='grant-rooms/onyx-v2/funder'
+            owner='g13c6w4ssnu7ja3jemkxq05ct7qfc96gfuqqfn9a'
+            manager='g1q5grmzdvwd8fz9mltdrdylxdsfjm3uajjs2s0w'
+            base={'programName':'Research Innovation Fund','template':'foundation','owner':owner,'programId':'4','programHash':'','rooms':[],'used':[],'pending':None}
+            def inject(rooms):
+                fixture={**base,'rooms':rooms}
+                evaljs("localStorage.setItem("+json.dumps(key)+","+json.dumps(json.dumps(fixture))+");window.dispatchEvent(new StorageEvent('storage',{key:"+json.dumps(key)+"}))")
+            drafts=[{'name':'Room '+str(i),'team':'Research Team','manager':manager,'allocation':'2','deposit':''} for i in range(1,5)]
+            inject(drafts)
+            assert evaljs("!document.querySelector('#bulk-workflow').hidden && !document.querySelector('#create-batch-panel').hidden && !document.querySelector('#room-advanced').open")
+            assert evaljs("document.querySelector('#batch-rooms').textContent")=='Review next 3 rooms'
+            assert '2 wallet approvals' in evaljs("document.querySelector('#create-batch-summary').textContent")
+            evaljs("document.querySelector('#batch-rooms').click()")
+            assert evaljs("document.querySelector('#review').open")
+            assert '3 of 4 selected rooms' in evaljs("document.querySelector('#review-details').textContent")
+            assert '6 test GNOT' in evaljs("document.querySelector('#review-details').textContent")
+            evaljs("document.querySelector('#cancel').click()")
+            treasury=['g1rzeqevnjq3xpw8x4ep7569ywa6ytsa3ptg9wuv','g1ynh46az25qr4z3xe4qlvltx0xz0rk83h94qjsx']
+            rooms=[{**drafts[i],'id':str(i+5),'allocation':str(i+2),'treasury':treasury[i],'funded':'0','available':'0'} for i in range(2)]
+            inject(rooms)
+            assert '5 test GNOT' in evaljs("document.querySelector('#fund-batch-summary').textContent")
+            assert evaljs("document.querySelector('#batch-fund').textContent")=='Review funding for 2 rooms'
+            evaljs("document.querySelector('#batch-fund').click()")
+            assert evaljs("document.querySelector('#review').open")
+            assert 'Total treasury deposit5 test GNOT' in evaljs("document.querySelector('#review-details').textContent")
+            evaljs("document.querySelector('#cancel').click()")
+            assert evaljs("Array.from(document.querySelectorAll('input[name=deposit]')).map(n=>n.value)")==['2','3']
+            evaljs("(()=>{const n=document.querySelector('input[name=deposit]');n.value='1';n.dispatchEvent(new Event('input'))})()")
+            assert '4 test GNOT' in evaljs("document.querySelector('#fund-batch-summary').textContent")
+            evaljs("(()=>{const n=document.querySelectorAll('input[name=deposit]')[1];n.value='';n.dispatchEvent(new Event('input'))})()")
+            assert '1 other room(s) not included' in evaljs("document.querySelector('#fund-batch-summary').textContent")
+            for width in [320,375,768,1440]:
+                call('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':width<600})
+                for theme in ['light','dark']:
+                    evaljs("document.querySelector('#theme-select').value='"+theme+"';document.querySelector('#theme-select').dispatchEvent(new Event('change'))")
+                    assert evaljs("document.documentElement.scrollWidth<=innerWidth+2")
+                    assert evaljs("(()=>{const n=document.querySelector('#batch-fund');const r=n.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+2})()")
+            inject([{**r,'funded':str((i+2)*1000000),'available':str((i+2)*1000000),'deposit':''} for i,r in enumerate(rooms)])
+            assert evaljs("document.querySelector('#fund-batch-panel').hidden && Array.from(document.querySelectorAll('.deposit')).every(n=>n.hidden)")
+            assert 'fully funded' in evaljs("document.querySelector('#bulk-overview').textContent")
+            evaljs("localStorage.removeItem("+json.dumps(key)+");window.dispatchEvent(new StorageEvent('storage',{key:"+json.dumps(key)+"}))")
+            print('PASS visible batch UX, 3-room limit, explicit totals, editable deposits, fully-funded state and 8 responsive/theme layouts; no signing',flush=True)
         if '--network-switch' in sys.argv:
             # No extension, no signatures, no broadcast. Check actual navigation and isolation.
             for width in [320,375,768,1440]:
