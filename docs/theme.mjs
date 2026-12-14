@@ -1,4 +1,5 @@
 import {mountNetworkSelector,isMainnet} from './network.mjs'
+import {isPublicInvoice} from './handoff.mjs'
 import {deployment} from './deployment.mjs'
 import {rpcClient} from './rpc-health.mjs'
 import {mountWallet} from './wallet-ui.mjs'
@@ -24,7 +25,8 @@ function mount() {
   if (!header) return
   mountNetworkSelector(header)
   if(!isMainnet&&(deployment.signingEnabled===false||deployment.walletQA||deployment.acceptanceOwner)){const limitation=document.createElement('p');limitation.className='network-access-note';limitation.textContent=deployment.signingEnabled===false?'Read-only access on this network.':deployment.walletQA?'Only program creation is available on this deployment.':'Transaction access is limited to authorized acceptance programs.';(header.closest('header')||header).after(limitation)}
-  if(header.closest('.masthead'))mountWallet(header.closest('header')||header)
+  const publicInvoice=location.pathname.endsWith('/payments.html')&&isPublicInvoice(new URLSearchParams(location.search))
+  if(header.closest('.masthead')&&!publicInvoice)mountWallet(header.closest('header')||header)
   const label = document.createElement('label')
   label.className = 'theme-control'
   const span = document.createElement('span')

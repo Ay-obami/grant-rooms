@@ -106,18 +106,32 @@ const operationGroups=[
     ]
   ]
 ]
-for(const [label,values] of operationGroups){
- const group=document.createElement('optgroup');group.label=label
- for(const value of values)group.append(new Option(operations[value][2],value))
- form.elements.operation.append(group)
-}
-// Preserve the established default instead of implicitly selecting a transfer.
 const route = new URLSearchParams(location.search)
 const roomID = route.get('room')
+const programID = roomID ? null : route.get('program')
 const invoiceID = route.get('approve')
-form.elements.operation.value=roomID && invoiceID ? 'ApproveInvoice' : 'FreezeRoom'
+const scope = roomID ? 'room' : programID ? 'program' : ''
+const managerClosure = scope==='room' && route.get('action')==='ApproveRoomClose'
+const ownerContext = route.get('as')==='owner'
+const allowed = func => {
+ if(managerClosure)return func==='ApproveRoomClose'
+ if(scope && operations[func][0]!==scope)return false
+ return !(ownerContext && ['AcceptManager','ApproveRoomClose','AcceptProgramOwner'].includes(func))
+}
+for(const [label,values] of operationGroups){
+ const group=document.createElement('optgroup');group.label=label
+ for(const value of values.filter(allowed))group.append(new Option(operations[value][2],value))
+ if(group.children.length)form.elements.operation.append(group)
+}
+form.elements.operation.value=managerClosure ? 'ApproveRoomClose' :
+  roomID && invoiceID ? 'ApproveInvoice' : programID ? 'ProposeProgramOwner' : 'FreezeRoom'
 form.elements.operation.onchange=fields;fields()
-if (roomID) form.elements.id.value=roomID
+if (roomID || programID) {
+ form.elements.id.value=roomID || programID
+ form.elements.id.readOnly=true
+ $('governance-context').textContent=roomID ? 'Room #'+roomID : 'Program #'+programID
+ $('governance-return').href='./dashboard.html?'+new URLSearchParams(roomID?{room:roomID}:{program:programID})
+}
 if (roomID && invoiceID) form.elements.extra.value=invoiceID
 $('release-status').textContent=deployment.lifecycle?(readOnly?'Review only. Governance signing is disabled.':'Changes require approval from the authorized wallet.'):'Governance is unavailable on this network.'
 try{restorePreviewStorage(localStorage,key,deployment.version,Boolean);pending=stored()}catch(error){ready=false;notice(error.name==='PendingStorageConflict'?error.message:'Browser storage is unavailable. Enable site storage before continuing.')}

@@ -17,7 +17,7 @@
   <header class="masthead">
     <div class="container masthead-inner">
       <a class="wordmark" href="./" aria-label="Grant Rooms home"><span class="mark" aria-hidden="true"></span>Grant Rooms</a>
-      <nav aria-label="Workspace navigation"><a href="./dashboard.html">Overview</a><a href="./setup.html" aria-current="page">Programs</a><a href="./payments.html">Invoices</a><a href="./governance.html">Governance</a></nav>
+      <nav aria-label="Workspace navigation"><a href="./dashboard.html">Overview</a></nav>
     </div>
   </header>
   <main id="main" class="container workspace">
@@ -53,7 +53,7 @@
           <label>Program type<select name="template"><option value="ecosystem">Ecosystem program</option><option value="foundation">Foundation</option><option value="campus">Campus union</option><option value="custom">Custom</option></select></label>
           <label class="span-input" id="program-owner-field"><span id="program-owner-label">Program owner</span><input name="owner" maxlength="40" autocomplete="off" spellcheck="false" placeholder="g1…"></label><button type="button" class="button button-outline" id="connect" hidden>Use connected wallet</button>
         </div>
-        <div class="panel-actions"><button type="button" class="button button-primary" id="program-action">Review &amp; create</button><a id="program-link" hidden>View public record</a></div>
+        <div class="panel-actions"><button type="button" class="button button-primary" id="program-action">Review &amp; create</button><a id="program-link" hidden>View public record</a><a id="setup-governance" hidden>Program governance</a></div>
         <p id="program-connect-hint" class="context-help" hidden>You can plan rooms now. Connect your wallet to create the program on Onyx.</p>
       </section>
       <section class="workspace-panel" aria-labelledby="rooms-title">

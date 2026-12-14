@@ -13,18 +13,54 @@
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="masthead"><div class="container masthead-inner">
 <a class="wordmark" href="./"><span class="mark" aria-hidden="true"></span>Grant Rooms</a>
-<nav aria-label="Workspace navigation"><a href="./dashboard.html" aria-current="page">Overview</a><a href="./setup.html">Programs</a><a href="./payments.html">Invoices</a><a href="./governance.html">Governance</a></nav>
+<nav aria-label="Workspace navigation"><a href="./dashboard.html" aria-current="page">Overview</a></nav>
 </div></header>
 <main id="main" class="container workspace dashboard">
-<section class="workspace-heading"><div class="workspace-intro"><p class="eyebrow"><span class="status-dot"></span>Onyx testnet · test GNOT</p><h1>Overview</h1><p>Track grant budgets, invoices and spending.</p></div><div class="workspace-tools"><a class="button button-primary" href="./setup.html?new=1">Create program</a><button id="connect" class="button button-outline" hidden>Use my wallet</button></div></section>
-<section class="workspace-panel filter-panel" aria-labelledby="discover-heading">
-<div class="panel-header"><div><h2 id="discover-heading">Find records</h2><p>Find programs, rooms or invoices by role and address.</p></div><a href="./dashboard.html?program=1&amp;case=campus">Campus case study</a></div>
-<form id="filter"><div class="input-grid"><label>Role<select name="role"><option value="funder">Program owner</option><option value="manager">Room manager</option><option value="vendor">Vendor</option><option value="public">Public observer</option></select></label><label>Address<input name="owner" autocomplete="off" placeholder="g1…"></label></div><details class="quiet-details"><summary>Search options</summary><div class="input-grid"><label>Start position<input name="start" type="number" min="1" value="1" inputmode="numeric"></label><label>Page size<select name="count"><option>10</option><option selected>20</option><option>50</option></select></label></div></details><div class="panel-actions"><button class="button button-primary">Find records</button><button id="next" class="button button-outline" type="button">Next page</button></div></form>
-<form id="program-lookup"><div class="direct-lookup"><label>Program ID<input name="program" inputmode="numeric" placeholder="1"></label><button class="button button-outline">Open program</button></div></form>
-<p class="notice" id="notice" role="status" aria-live="polite"></p>
+<section class="workspace-heading">
+  <div class="workspace-intro"><p class="eyebrow"><span class="status-dot"></span>Onyx testnet · test GNOT</p><h1>Overview</h1><p>Find the grant work assigned to your wallet.</p></div>
 </section>
+<section id="visitor-workspace" class="workspace-panel" aria-labelledby="visitor-title">
+  <div class="panel-header"><div><h2 id="visitor-title">Open your workspace</h2><p>Connect Adena to see your programs, assigned rooms, and invoices in one place.</p></div></div>
+  <div class="panel-actions">
+    <button class="button button-primary" type="button" data-wallet-action="connect">Connect wallet</button>
+    <button class="button button-outline" type="button" data-wallet-action="refresh" hidden>Refresh wallet status</button>
+    <a class="button button-primary" data-wallet-action="install" href="https://docs.gno.land/users/third-party-wallets/" hidden>Install Adena</a>
+    <a class="button button-outline" href="./setup.html?new=1">Create program</a>
+    <a class="button button-outline" href="./dashboard.html?program=1&amp;case=campus">Explore public case study</a>
+  </div>
+</section>
+<section id="role-workspace" hidden aria-labelledby="role-workspace-title">
+  <div class="dashboard-section-head">
+    <div><h2 id="role-workspace-title">My workspace</h2><p id="role-workspace-status" class="muted" role="status"></p></div>
+    <button id="refresh-role-workspace" type="button" class="button button-outline">Refresh records</button>
+  </div>
+  <section class="role-section" aria-labelledby="managed-rooms-title">
+    <h3 id="managed-rooms-title">Rooms I manage</h3>
+    <p id="managed-rooms-status" class="muted" role="status"></p><div id="managed-rooms-records" class="record-grid"></div>
+    <button id="managed-rooms-more" class="button button-outline role-more" type="button" hidden>Load more rooms</button>
+  </section>
+  <section class="role-section" aria-labelledby="owned-programs-title">
+    <div class="dashboard-section-head"><h3 id="owned-programs-title">My programs</h3><a class="button button-outline" href="./setup.html?new=1">Create program</a></div>
+    <p id="owned-programs-status" class="muted" role="status"></p><div id="owned-programs-records" class="record-grid"></div>
+    <button id="owned-programs-more" class="button button-outline role-more" type="button" hidden>Load more programs</button>
+  </section>
+  <section class="role-section" aria-labelledby="vendor-invoices-title">
+    <h3 id="vendor-invoices-title">Invoices I issued</h3>
+    <p class="muted">Use the vendor link from a grant room to issue a new invoice.</p>
+    <p id="vendor-invoices-status" class="muted" role="status"></p><div id="vendor-invoices-records" class="record-grid"></div>
+    <button id="vendor-invoices-more" class="button button-outline role-more" type="button" hidden>Load more invoices</button>
+  </section>
+</section>
+<details id="manual-lookup" class="workspace-panel filter-panel">
+<summary>Find records manually</summary>
+<p class="muted">Search by role and address, or open a program by its ID.</p>
+<form id="filter"><div class="input-grid"><label>Role<select name="role"><option value="funder">Program owner</option><option value="manager">Room manager</option><option value="vendor">Vendor</option><option value="public">Public observer</option></select></label><label>Address<input name="owner" autocomplete="off" placeholder="g1…"></label></div><details class="quiet-details"><summary>Search options</summary><div class="input-grid"><label>Start position<input name="start" type="number" min="1" value="1" inputmode="numeric"></label><label>Page size<select name="count"><option>10</option><option selected>20</option><option>50</option></select></label></div></details><div class="panel-actions"><button class="button button-primary">Find records</button><button id="connect" class="button button-outline" type="button" hidden>Use my wallet</button><button id="next" class="button button-outline" type="button">Next page</button></div></form>
+<form id="program-lookup"><div class="direct-lookup"><label>Program ID<input name="program" inputmode="numeric" placeholder="1"></label><button class="button button-outline">Open program</button></div></form>
+<div class="panel-actions"><a href="./payments.html">Open invoice workspace</a><a href="./governance.html">Accept a nomination or open governance by ID</a></div>
+</details>
+<p class="notice" id="notice" role="status" aria-live="polite"></p>
 <section id="program-view" hidden>
-<div class="dashboard-section-head"><div><p class="section-kicker">Selected program</p><h2 id="program-title"></h2><p id="program-owner" class="muted address"></p></div><div class="panel-actions"><a id="manage-program" class="button button-primary">Manage program</a><a id="native-program" class="button button-outline">Public ledger</a></div></div>
+<div class="dashboard-section-head"><div><p class="section-kicker">Selected program</p><h2 id="program-title"></h2><p id="program-owner" class="muted address"></p></div><div class="panel-actions"><a id="manage-program" class="button button-primary" hidden>Manage program</a><a id="program-governance-link" class="button button-outline" hidden>Program governance</a><a id="native-program" class="button button-outline">Public ledger</a></div></div>
 <div id="metrics" class="metrics"></div>
 <p id="program-note" class="muted"></p>
 <div id="program-rooms" class="record-grid"></div>
@@ -34,7 +70,7 @@
   <a class="button button-outline" href="./payments.html?invoice=1">Verify the payment receipt</a>
 </div>
 </section>
-<section id="results-section" aria-labelledby="results-title">
+<section id="results-section" aria-labelledby="results-title" hidden>
 <div class="dashboard-section-head"><div><h2 id="results-title">Your records</h2><p id="results-summary" class="muted">Find records to see results here.</p></div><button id="export" class="button button-outline" disabled>Export CSV</button></div>
 <div id="results" class="record-grid"></div>
 </section>

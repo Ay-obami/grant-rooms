@@ -2,6 +2,10 @@ export function vendorInvoiceURL(roomId, treasury) {
   return './payments.html?' + new URLSearchParams({role:'vendor', room:roomId, treasury})
 }
 
+export function isPublicInvoice(search) {
+  return search.has('invoice') && !['funder', 'manager', 'vendor'].includes(search.get('role'))
+}
+
 export function managerInvoiceURL(invoiceId, roomId) {
   const params = new URLSearchParams({invoice:invoiceId})
   if (roomId) {
