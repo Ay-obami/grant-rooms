@@ -322,9 +322,16 @@ with isolated_profile() as profile:
             signer = 'g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7'
             call('Page.addScriptToEvaluateOnNewDocument', {'source': '''
                 const address = %s
+                let connected = false
+                window.connectionRequests = 0
                 window.adena = {
-                    GetAccount: async () => ({code: 0, data: {address, chainId: 'onyx-1'}}),
-                    AddEstablish: async () => ({code: 1, type: 'ALREADY_CONNECTED'}),
+                    GetAccount: async () => connected ? {code: 0, data: {address, chainId: 'onyx-1'}}
+                        : {code: 1000, type: 'NOT_CONNECTED'},
+                    AddEstablish: async () => {
+                        window.connectionRequests++
+                        connected = true
+                        return {code: 0}
+                    },
                     DoContract: async request => {
                         window.testWalletRequest = request
                         return {code: 4000, type: 'TRANSACTION_REJECTED'}
@@ -346,7 +353,15 @@ with isolated_profile() as profile:
                 }
             ''' % json.dumps(signer)})
             load('setup.html')
+            until("document.querySelector('#wallet-strip').dataset.state==='disconnected'")
+            assert evaljs("!document.querySelector('#program-connect-wallet').hidden && document.querySelector('#wallet-refresh').hidden")
+            evaljs("document.querySelector('#program-connect-wallet').click()")
             until("document.querySelector('[name=owner]').value === " + json.dumps(signer))
+            until("!document.querySelector('#program-refresh-wallet').disabled")
+            assert evaljs("window.connectionRequests===1 && document.querySelector('#program-connect-wallet').hidden")
+            evaljs("document.querySelector('#program-refresh-wallet').click()")
+            until("!document.querySelector('#program-refresh-wallet').disabled")
+            assert evaljs("window.connectionRequests===1")
             until("!document.querySelector('#program-get-funds').hidden && document.querySelector('#program-wallet-instruction').textContent.includes('request test GNOT')")
             assert evaljs("!document.querySelector('#qa-name-help') || document.querySelector('#qa-name-help').hidden")
             assert evaljs("!document.querySelector('#add-one').hidden && !document.querySelector('#room-advanced').hidden")
@@ -361,15 +376,21 @@ with isolated_profile() as profile:
             assert message['func'] == 'CreateProgramOnce' and message['args'][0] == 'Campus Grants', request
             assert evaljs("document.querySelector('#pending').hidden")
             load('payments.html')
+            until("document.querySelector('#wallet-strip').dataset.state==='disconnected'")
+            evaljs("document.querySelector('#wallet-connect').click()")
+            until("document.querySelector('#wallet-strip').dataset.state==='connected'")
             evaljs("document.querySelector('[data-role=vendor]').click()")
             assert evaljs("!document.querySelector('#vendor-view').hidden && !document.querySelector('#payment-wallet').disabled")
             evaljs("document.querySelector('#connect-payment').click()")
             until("document.querySelector('#vendor-form [name=issuer]').value === " + json.dumps(signer))
             load('governance.html')
+            until("document.querySelector('#wallet-strip').dataset.state==='disconnected'")
+            evaljs("document.querySelector('#wallet-connect').click()")
+            until("document.querySelector('#wallet-strip').dataset.state==='connected'")
             assert evaljs("!document.querySelector('#control-panel').hidden")
             evaljs("document.querySelector('#connect').click()")
             until("document.querySelector('#action-form [name=signer]').value === " + json.dumps(signer))
-            print('PASS public Onyx reaches simulated Adena with a normal program name and exposes room, invoice and governance controls',flush=True)
+            print('PASS Connect wallet requests Adena permission; refresh only reads status; signing and workspace controls remain usable',flush=True)
         if '--release-upgrade' in sys.argv:
             load('setup.html')
             evaljs("localStorage.clear();localStorage.setItem('grant-rooms/onyx-v2-wallet-qa/funder',JSON.stringify({programName:'Saved before upgrade',template:'campus',owner:'',programId:'',programHash:'',rooms:[],used:[],pending:null}));true")

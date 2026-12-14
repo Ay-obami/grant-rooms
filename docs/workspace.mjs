@@ -150,15 +150,14 @@ function showWalletGuide(wallet) {
   const balanceKnown = wallet.native != null
   const funded = connected && balanceKnown && BigInt(wallet.native) > 0n
   $('program-wallet-guide').hidden = deployment.chainId!=='onyx-1' || deployment.signingEnabled===false || Boolean(draft.programId) || funded
-  $('program-install-wallet').hidden = !['missing','checking'].includes(wallet.state)
-  $('program-check-wallet').hidden = connected
   $('program-get-funds').hidden = !connected || !balanceKnown
   $('program-wallet-instruction').textContent = ({
-    missing:'Install Adena or enable its access to this site, then check your wallet.',
-    locked:'Unlock Adena, then check your wallet to continue.',
-    'wrong-network':'Switch Adena to Onyx testnet, then check your wallet.',
+    missing:'Install Adena or enable its access to this site, then refresh wallet status.',
+    locked:'Unlock Adena from your browser toolbar, then refresh wallet status.',
+    'wrong-network':'Switch Adena to Onyx testnet in the extension, then refresh wallet status.',
+    connecting:'Approve the connection in Adena.',
     connected:balanceKnown?'Copy your wallet address above and request test GNOT from the Onyx faucet.':
-      'Your wallet is connected. If the balance is unavailable, use Refresh wallet above.',
+      'Your wallet is connected. Refresh wallet status if the balance is unavailable.',
   })[wallet.state] || 'Connect Adena on Onyx testnet to create your program.'
 }
 function render() {
