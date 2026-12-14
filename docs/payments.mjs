@@ -1,4 +1,4 @@
-import {copyLink,managerInvoiceURL} from './handoff.mjs'
+import {copyLink,isPublicInvoice,managerInvoiceURL} from './handoff.mjs'
 import {withWalletLock} from './acceptance.mjs'
 import {paymentEligibility} from './payment-eligibility.mjs'
 import {getWalletSnapshot,isCanceled} from './adena.mjs'
@@ -13,7 +13,9 @@ import { readInvoice, readRoom, readSettlement, settlementTransaction, vendor } 
 const $ = id => document.getElementById(id)
 const key = deployment.version==='onyx-v1'?'grant-rooms/onyx-1/payments-v1':'grant-rooms/'+deployment.version+'/payments'
 const query = new URLSearchParams(location.search)
+const publicView = isPublicInvoice(query)
 const roles = ['vendor', 'manager', 'funder']
+const taskRole = roles.includes(query.get('role')) ? query.get('role') : query.has('treasury') ? 'vendor' : ''
 const vendorForm = $('vendor-form')
 const lookup = $('lookup-form')
 const blank = { role: 'funder', invoice: '', room: '', vendor: {}, action: null, last: null, used: [] }
@@ -86,7 +88,7 @@ function renderInvoice() {
     BigInt(lifecycle.approvalThreshold)>0n && BigInt(invoice.amount)>=BigInt(lifecycle.approvalThreshold)
   link($('owner-approval-link'), usesApproval ? './governance.html?' + new URLSearchParams({room:selectedRoom, approve:invoice.id}) : '')
   const manager = draft.role === 'manager'
-  const readOnly=deployment.walletQA||deployment.signingEnabled===false
+  const readOnly=publicView||deployment.walletQA||deployment.signingEnabled===false
   const active=getWalletSnapshot()
   const status=paymentEligibility({invoice,room,balance,lifecycle,wallet:active,walletOnly:deployment.walletOnly})
   $('review-void').hidden=readOnly||draft.role!=='vendor'||invoice.state!=='open'
@@ -112,8 +114,11 @@ function render() {
     button.setAttribute('aria-pressed', String(button.dataset.role === draft.role))
     button.disabled = busy || !ready
   }
-  const readOnly=deployment.walletQA||deployment.signingEnabled===false
+  const readOnly=publicView||deployment.walletQA||deployment.signingEnabled===false
   $('payment-release-note').hidden=!readOnly
+  document.querySelector('.role-controls').hidden = publicView || Boolean(taskRole)
+  $('invoice-page-title').textContent = publicView ? 'Public invoice' : taskRole==='vendor' ?
+    (query.has('invoice')?'Vendor invoice':'Issue an invoice') : taskRole==='manager' ? 'Review room invoice' : 'Invoices'
   $('vendor-view').hidden = draft.role !== 'vendor'||readOnly
   const cliDisabled=readOnly||Boolean(deployment.acceptanceOwner)||deployment.walletOnly
   $('payment-cli').hidden=cliDisabled
@@ -121,7 +126,7 @@ function render() {
   $('payment-wallet').disabled=readOnly
   for(const node of document.querySelectorAll('.cli-only'))node.hidden=cliDisabled
   $('room-id-label').hidden = draft.role==='funder'
-  $('funder-view').hidden = draft.role !== 'funder'
+  $('funder-view').hidden = publicView || draft.role !== 'funder'
   const active=getWalletSnapshot();$('connect-payment').hidden = readOnly||draft.role!=='vendor'||active.state!=='connected'||draft.vendor.issuer===active.address
   $('connect-payment').disabled = busy || !ready || Boolean(draft.action)
   for (const input of vendorForm.elements) {
@@ -294,7 +299,7 @@ $('program-lookup').onsubmit = event => {
   } catch (error) { notice(error.message) }
 }
  $('connect-payment').onclick=()=>run(async()=>{const signer=await walletAccount();if(draft.vendor.issuer&&draft.vendor.issuer!==signer&&!confirm('Use the connected wallet as the invoice recipient?'))return;change(next=>{next.vendor.issuer=signer});notice('')})
-window.addEventListener('grant-wallet-state',e=>{if(busy||!ready||draft.action)return;const a=e.detail;if(a.state==='connected'&&draft.role==='vendor'&&!draft.vendor.issuer){change(next=>{next.vendor.issuer=a.address});render()}else $('connect-payment').hidden=deployment.walletQA||deployment.signingEnabled===false||draft.role!=='vendor'||a.state!=='connected'||draft.vendor.issuer===a.address;renderInvoice()})
+window.addEventListener('grant-wallet-state',e=>{if(publicView||busy||!ready||draft.action)return;const a=e.detail;if(a.state==='connected'&&draft.role==='vendor'&&!draft.vendor.issuer){change(next=>{next.vendor.issuer=a.address});render()}else $('connect-payment').hidden=deployment.walletQA||deployment.signingEnabled===false||draft.role!=='vendor'||a.state!=='connected'||draft.vendor.issuer===a.address;renderInvoice()})
 $('review-payment').onclick = paymentReview
 $('payment-cancel').onclick = () => $('payment-review').close()
 $('payment-cli').onclick = () => {
@@ -370,7 +375,7 @@ $('clear-payment').onclick = () => {
   notice('Action cleared. Your inputs are saved.')
   render()
 }
-window.addEventListener('storage',event=>{if(event.key===key&&!busy){draft={...blank,...saved()};current=null;render();if(draft.action?.hash)run(()=>verify(draft.action.hash));else if(draft.invoice)run(inspect)}})
+window.addEventListener('storage',event=>{if(!publicView&&event.key===key&&!busy){draft={...blank,...saved()};current=null;render();if(draft.action?.hash)run(()=>verify(draft.action.hash));else if(draft.invoice)run(inspect)}})
 $('copy-payment').onclick = async () => {
   try {
     await navigator.clipboard.writeText(cliCommand(draft.action))
@@ -379,15 +384,23 @@ $('copy-payment').onclick = async () => {
 }
 
 try {
-  restorePreviewStorage(localStorage, key, deployment.version, record=>Boolean(record?.action))
-  draft = { ...blank, ...saved() }
-  if (!draft.action && query.has('invoice')) {
+  if (publicView) {
     draft.invoice = query.get('invoice')
-    draft.room = query.get('room') || ''
-    draft.role = roles.includes(query.get('role')) ? query.get('role') : 'funder'
+    document.querySelector('.role-controls').hidden = true
+    $('lookup-form').hidden = true
+    $('payment-release-note').textContent = 'Public invoice · No wallet needed.'
+  } else {
+    restorePreviewStorage(localStorage, key, deployment.version, record=>Boolean(record?.action))
+    draft = { ...blank, ...saved() }
+    if (!draft.action && query.has('invoice')) {
+      draft.invoice = query.get('invoice')
+      draft.room = query.get('room') || ''
+      draft.role = roles.includes(query.get('role')) ? query.get('role') : 'funder'
+    }
+    if (!draft.action && !query.has('invoice') && roles.includes(query.get('role'))) draft.role=query.get('role')
+    if(!draft.action && query.has('treasury')) { try { const treasury=address(query.get('treasury'));draft.role='vendor';draft.vendor={...draft.vendor,treasury,grantRoom:query.has('room')?recordId(query.get('room')):''} } catch(error) { notice(error.message) } }
+    change(() => {})
   }
-  if(!draft.action && query.has('treasury')) { try { const treasury=address(query.get('treasury'));draft.role='vendor';draft.vendor={...draft.vendor,treasury,grantRoom:query.has('room')?recordId(query.get('room')):''} } catch(error) { notice(error.message) } }
-  change(() => {})
 } catch (error) {
   ready = false
   notice(error.name==='PendingStorageConflict'?error.message:'Browser storage is unavailable. Enable it to save drafts and pending actions.')

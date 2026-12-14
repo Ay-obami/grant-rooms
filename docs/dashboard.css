@@ -28,3 +28,16 @@
 .compact .direct-lookup {margin:0;}
 .dashboard-footer {display:flex;gap:1rem;flex-wrap:wrap;color:var(--muted);font-size:.8rem;padding:0 0 2rem;}
 @media(max-width:760px){.dashboard {gap:1.1rem;}.metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.record-grid {grid-template-columns:minmax(0,1fr);}.dashboard-section-head {align-items:flex-start;}.dashboard .workspace-tools {display:flex;flex-wrap:wrap;}.dashboard .panel-actions .button {flex:1 1 auto;}.metric {padding:.75rem;}}
+#role-workspace {display:grid;gap:1.1rem;}
+.role-section {border-top:1px solid var(--line);padding-top:.9rem;min-width:0;}
+.role-section h3 {font-size:1.12rem;}
+.role-section .dashboard-section-head {margin-bottom:.25rem;}
+.role-section .record-grid:empty {display:none;}
+.role-room {border-top:1px solid var(--line);padding-top:.7rem;}
+.role-room h4 {margin:0 0 .25rem;}
+.role-room .panel-actions {margin-top:.55rem;}
+.role-invoice-list {list-style:none;margin:0;padding:0;display:grid;gap:.45rem;}
+.role-invoice-list li {display:flex;align-items:center;justify-content:space-between;gap:.4rem .7rem;flex-wrap:wrap;padding:.45rem 0;}
+#manual-lookup summary {cursor:pointer;font-weight:700;}
+#role-workspace .role-more {margin-top:.65rem;}
+.role-section .muted:empty, #role-workspace-status:empty {display:none;}

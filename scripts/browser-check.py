@@ -130,6 +130,18 @@ with isolated_profile() as profile:
             blocked=evaljs("(async()=>{try{await (await import('./onyx-workspace.mjs')).walletAccount();return false}catch(e){return e.message.includes('Switch Adena')}})()")
             assert blocked
             print('PASS V2 browser recovery after reload, indexed dashboard, feature gates and wrong-network wallet rejection (simulated wallet response)',flush=True)
+            load('dashboard.html')
+            def connect_local(address):
+                evaljs("window.adena={GetAccount:async()=>({code:0,data:{chainId:'dev',address:"+json.dumps(address)+"}})};(async()=>{await (await import('./adena.mjs')).refreshWallet({force:true});return true})()")
+            connect_local(fixture['blue'])
+            until("!document.querySelector('#role-workspace').hidden && [...document.querySelectorAll('#managed-rooms-records a')].some(a=>a.getAttribute('href')==='./dashboard.html?room="+fixture['room']+"')",55)
+            assert evaljs("!document.querySelector('#manual-lookup').open")
+            connect_local(fixture['owner'])
+            until("[...document.querySelectorAll('#owned-programs-records a')].some(a=>a.getAttribute('href')==='./setup.html?program="+fixture['program']+"')",55)
+            until("document.querySelector('#vendor-invoices-records').textContent.includes('REQUEST-01')",55)
+            evaljs("window.adena.GetAccount=async()=>({code:1000,type:'NOT_CONNECTED'});(async()=>{await (await import('./adena.mjs')).refreshWallet({force:true});return true})()")
+            assert evaljs("document.querySelector('#role-workspace').hidden && !document.querySelector('#managed-rooms-records').children.length && !document.querySelector('#owned-programs-records').children.length")
+            print('PASS role records load from the connected address and are cleared on disconnect',flush=True)
         if '--public-v2' in sys.argv:
             load('index.html')
             destination = evaljs("document.querySelector('.actions a.secondary').getAttribute('href')")
@@ -152,6 +164,31 @@ with isolated_profile() as profile:
             assert evaljs("document.querySelector('#native-receipt').getAttribute('href').endsWith('grantviews:receipt/2')")
             print('PASS the public invoice link opens the current Onyx receipt directly',flush=True)
             print('PASS actual public V2 browser RPC, 3-room dashboard and exact invoice 2 settlement hash',flush=True)
+        if '--live-role-workspace' in sys.argv:
+            # Use known public Onyx addresses as mocked wallet identity. No approvals or broadcasts.
+            load('dashboard.html')
+            def connect_public(address):
+                evaljs("window.adena={GetAccount:async()=>({code:0,data:{chainId:'onyx-1',address:"+json.dumps(address)+"}})};(async()=>{await (await import('./adena.mjs')).refreshWallet({force:true});return true})()")
+            connect_public('g1q5grmzdvwd8fz9mltdrdylxdsfjm3uajjs2s0w')
+            until("!document.querySelector('#role-workspace').hidden && document.querySelector('#managed-rooms-records').textContent.includes('TRAIN-TEST-001')",80)
+            until("document.querySelector('#owned-programs-records').textContent.includes('Research Innovation Fund')",80)
+            assert evaljs("[...document.querySelectorAll('#managed-rooms-records a')].some(a=>a.getAttribute('href')==='./payments.html?invoice=8&room=7&role=manager')")
+            target=evaljs("[...document.querySelectorAll('#owned-programs-records a')].find(a=>a.getAttribute('href')==='./governance.html?program=4&as=owner').getAttribute('href')")
+            connect_public('g13c6w4ssnu7ja3jemkxq05ct7qfc96gfuqqfn9a')
+            until("document.querySelector('#vendor-invoices-records').textContent.includes('TRAIN-TEST-001')",80)
+            assert evaljs("!document.querySelector('#owned-programs-records').textContent.includes('Research Innovation Fund')")
+            load(target.removeprefix('./'))
+            assert evaljs("document.querySelector('#action-form').elements.id.value==='4' && [...document.querySelector('#action-form').elements.operation.options].every(o=>o.value.includes('ProgramOwner'))")
+            load('dashboard.html?room=7')
+            until("!document.querySelector('#inbox-section').hidden && document.querySelector('#invoices').textContent.includes('TRAIN-TEST-001')",70)
+            assert evaljs("document.querySelector('#role-workspace').hidden && document.querySelector('#manage-program').hidden")
+            evaljs("localStorage.setItem('grant-rooms/onyx-v2/payments',JSON.stringify({action:{hash:'saved-pending-record'}}));true")
+            load('payments.html?invoice=1')
+            until("!document.querySelector('#receipt-card').hidden",60)
+            assert evaljs("!document.querySelector('#wallet-strip') && document.querySelector('.role-controls').hidden")
+            assert evaljs("JSON.parse(localStorage.getItem('grant-rooms/onyx-v2/payments')).action.hash==='saved-pending-record'")
+            evaljs("localStorage.removeItem('grant-rooms/onyx-v2/payments');true")
+            print('PASS live room and invoice discovery, multi-role wallet switch, scoped governance, and isolated public receipt',flush=True)
         if '--premium-qa' in sys.argv:
             # Read-only acceptance: no extension interaction, no signing, no broadcast.
             load('setup.html?program=2')

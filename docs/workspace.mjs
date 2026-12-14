@@ -65,6 +65,7 @@ function planned(input) {
 function renderRoom(room, index, locked) {
   const card = $('room-template').content.firstElementChild.cloneNode(true)
   card.querySelector('h3').textContent = room.name || 'Room ' + (index + 1)
+  if (room.id) card.id = 'room-' + room.id
   const funded = BigInt(room.funded || '0') > 0n
   const status = card.querySelector('.room-status')
   status.dataset.tone = !room.id ? 'neutral' : funded ? 'positive' : 'pending'
@@ -154,6 +155,9 @@ function updateOwnerAction(wallet) {
   $('program-owner-label').textContent = newProgram && differentOwner ? 'Saved draft owner' : 'Program owner'
   $('connect').hidden = !newProgram || !connected || !differentOwner
   $('program-connect-hint').hidden = !requiresConnection
+  const governance = draft.programId && deployment.lifecycle && deployment.signingEnabled!==false &&
+    connected && wallet.address===draft.owner ? './governance.html?'+new URLSearchParams({program:draft.programId,as:'owner'}) : ''
+  link($('setup-governance'), governance)
   $('program-action').disabled = !ready || busy || Boolean(draft.pending) || deployment.signingEnabled===false ||
     requiresConnection || Boolean(deployment.walletOnly && newProgram && differentOwner)
 }
@@ -564,8 +568,11 @@ window.addEventListener('grant-wallet-state', event => {
 })
 render()
 const params=new URLSearchParams(location.search)
+const roomAnchor = /^#room-[1-9][0-9]*$/.test(location.hash) ? location.hash.slice(1) : ''
+const focusRoom = () => { if (roomAnchor) $(roomAnchor)?.scrollIntoView({block:'start'}) }
 if (ready && draft.pending?.hash) process(() => verify(draft.pending.hash))
 else if (ready && draft.pending?.requestKey) $('recover-pending').click()
-else if (ready && params.has('program') && params.get('program')!==draft.programId) process(()=>restoreProgram(params.get('program')))
+else if (ready && params.has('program') && params.get('program')!==draft.programId) process(()=>restoreProgram(params.get('program'))).then(focusRoom)
 else if (ready && params.has('new') && (draft.programId || draft.programName || draft.rooms.length)) $('new-program').click()
-else if (ready && draft.rooms.some(room => room.id)) process(() => refresh())
+else if (ready && draft.rooms.some(room => room.id)) process(() => refresh()).then(focusRoom)
+else focusRoom()

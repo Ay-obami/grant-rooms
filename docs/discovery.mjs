@@ -43,7 +43,7 @@ export async function readText(pkg,method,args,suffix='') {
 export async function readProgramRoomID(programID, position) {
  return recordId(await readInt(realm,'ProgramRoomID',[recordId(programID),recordId(position)]))
 }
-export async function indexedRange(role, owner, start, count) {
+export async function indexedRange(role, owner, start, count, fromEnd = false) {
  if(!Number.isInteger(count)||count<1||count>50)throw Error('Lookup range must be 1–50 records.')
  const who=JSON.stringify(address(owner))
  const config=role==='funder'?[realm,'OwnerProgramCount','OwnerProgramID',readProgram]:
@@ -53,7 +53,8 @@ export async function indexedRange(role, owner, start, count) {
  if(!config)throw new Error('This role does not use an address index.')
  const [pkg,countMethod,idMethod,reader]=config
  const total=BigInt(await readInt(pkg,countMethod,[who]))
- const first=BigInt(recordId(start))
+ const size=BigInt(count)
+ const first=fromEnd && total>size ? total-size+1n : BigInt(recordId(start))
  const records=[],unavailable=[]
  const limit=first+BigInt(count)-1n>total?total:first+BigInt(count)-1n
  for(let i=first;i<=limit;i+=5n){
