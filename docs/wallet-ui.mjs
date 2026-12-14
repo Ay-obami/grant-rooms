@@ -1,5 +1,5 @@
 import {deployment} from './deployment.mjs'
-import {getWalletSnapshot,refreshWallet,connectWallet,watchWallet} from './adena.mjs'
+import {getWalletSnapshot,refreshWallet,connectWallet,disconnectWallet,watchWallet} from './adena.mjs'
 import {gnot} from './onyx-workspace.mjs'
 
 export function mountWallet(header) {
@@ -19,6 +19,7 @@ export function mountWallet(header) {
         <button type="button" id="wallet-copy" hidden>Copy address</button>
         <button type="button" id="wallet-connect" class="button-primary" data-wallet-action="connect">Connect wallet</button>
         <button type="button" id="wallet-refresh" data-wallet-action="refresh" hidden>Refresh wallet status</button>
+        <button type="button" id="wallet-disconnect" hidden>Disconnect wallet</button>
         <a class="button button-outline" data-wallet-action="install" href="https://docs.gno.land/users/third-party-wallets/" hidden>Install Adena</a>
       </div>
     </div>`
@@ -45,7 +46,8 @@ export function mountWallet(header) {
       missing:'Install Adena or enable its access to this site. Then refresh wallet status.',
       'wrong-network':'Switch Adena to ' + network + ', then choose Connect wallet.',
       checking:'', connecting:'Open the Adena window to unlock or approve the connection.',
-      disconnected:state.message?.startsWith('Adena accepted') ? state.message : 'Connect Adena to continue.',
+      disconnected:state.manual ? 'Disconnected from Grant Rooms. Connect when you’re ready.' :
+        state.message?.startsWith('Adena accepted') ? state.message : 'Connect Adena to continue.',
     }
     q('wallet-state').textContent = labels[state.state] || 'Wallet unavailable'
     q('wallet-detail').textContent = details[state.state] ?? state.message ?? ''
@@ -53,6 +55,8 @@ export function mountWallet(header) {
     q('wallet-address').textContent = state.address || ''
     q('wallet-address').title = state.address || ''
     q('wallet-copy').hidden = !state.address
+    q('wallet-disconnect').hidden = !state.address && state.state !== 'locked'
+    q('wallet-disconnect').disabled = working
     q('wallet-balance').hidden = state.state !== 'connected'
     q('wallet-balance').textContent = state.native == null
       ? (state.balanceChecking ? 'Checking balance…' : 'Balance unavailable')
@@ -90,6 +94,7 @@ export function mountWallet(header) {
   window.addEventListener('grant-wallet-state', e => paint(e.detail))
   for (const button of connect) button.onclick = () => run(connectWallet)
   for (const button of refresh) button.onclick = () => run(() => refreshWallet({force:true}))
+  q('wallet-disconnect').onclick = () => run(disconnectWallet)
   q('wallet-copy').onclick = async () => {
     const address = getWalletSnapshot().address
     if (!address) return

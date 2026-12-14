@@ -23,7 +23,12 @@ export function describeAccount(response,chainId=deployment.chainId) {
   return {state:a.chainId===chainId?'connected':'wrong-network',address:a.address,chainId:a.chainId,native,
     message:a.chainId===chainId?'Wallet connected':'Switch Adena to '+(chainId==='gnoland-1'?'Mainnet':chainId==='onyx-1'?'Onyx testnet':chainId)+' to continue.'}
 }
-let snapshot={state:'checking',message:'Waiting for Adena to initialize...'}
+const disconnectKey = 'grant-rooms/wallet-disconnected'
+const disconnectedState = () => ({state:'disconnected', manual:true, message:'Disconnected from Grant Rooms.'})
+let manuallyDisconnected = false
+try { manuallyDisconnected = globalThis.localStorage?.getItem(disconnectKey) === '1' } catch {}
+let snapshot = manuallyDisconnected ? disconnectedState() : {state:'checking',message:'Waiting for Adena to initialize...'}
+let walletRevision = 0
 let activeRead=null
 let lastWalletReadAt=0
 let prewarmed=false
@@ -33,6 +38,39 @@ let signing=false
 export function getWalletSnapshot(){return {...snapshot}}
 function emit(next){snapshot=next;if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('grant-wallet-state',{detail:getWalletSnapshot()}));return getWalletSnapshot()}
 function api(){return typeof window!=='undefined'?window.adena:null}
+
+function applyDisconnectState(value) {
+  manuallyDisconnected = value
+  walletRevision++
+  balanceGeneration++
+  lastWalletReadAt = 0
+  activeRead = null
+  if (value) return emit(disconnectedState())
+}
+
+function persistDisconnectState(value) {
+  try {
+    if (value) globalThis.localStorage?.setItem(disconnectKey, '1')
+    else globalThis.localStorage?.removeItem(disconnectKey)
+  } catch {}
+  return applyDisconnectState(value)
+}
+
+export function disconnectWallet() {
+  if (connecting || signing) throw Error('Finish or cancel the open Adena request before disconnecting.')
+  return persistDisconnectState(true)
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => {
+    if (event.key !== disconnectKey) return
+    const disconnected = event.newValue === '1'
+    if (disconnected === manuallyDisconnected) return
+    applyDisconnectState(disconnected)
+    if (!disconnected) void refreshWallet({force:true})
+  })
+}
+
 function timeout(p,ms=10000){let t;return Promise.race([Promise.resolve(p),new Promise((_,reject)=>{t=setTimeout(()=>reject(Error('Adena did not respond. Open Adena, unlock it if necessary, and try again.')),ms)})]).finally(()=>clearTimeout(t))}
 async function updateBalance(account,generation){
   if(account.state!=='connected')return
@@ -50,13 +88,32 @@ async function updateBalance(account,generation){
   }
 }
 export async function refreshWallet({force=false}={}) {
-  if(signing&&!force)return getWalletSnapshot()
-  if(activeRead)return activeRead
-  if(!force&&lastWalletReadAt&&Date.now()-lastWalletReadAt<5000)return getWalletSnapshot()
-  if(!api()?.GetAccount)return emit({state:'missing',message:'Adena extension not detected.'})
-  const start=performance.now()
-  activeRead=(async()=>{try{const account=describeAccount(await timeout(api().GetAccount()));lastWalletReadAt=Date.now();const generation=++balanceGeneration;const previous=snapshot.state==='connected'&&account.state==='connected'&&snapshot.address===account.address&&snapshot.chainId===account.chainId?snapshot.native:null;const next=emit({...account,accountLatencyMs:Math.round(performance.now()-start),native:previous,balanceChecking:account.state==='connected'});void updateBalance(account,generation);return next}catch(e){++balanceGeneration;return emit({state:'error',message:e.message||'Unable to read Adena.'})}})()
-  try{return await activeRead}finally{activeRead=null}
+  if (manuallyDisconnected || (signing&&!force)) return getWalletSnapshot()
+  if (activeRead) return activeRead
+  if (!force&&lastWalletReadAt&&Date.now()-lastWalletReadAt<5000) return getWalletSnapshot()
+  if (!api()?.GetAccount) return emit({state:'missing',message:'Adena extension not detected.'})
+  const revision = walletRevision
+  const start = performance.now()
+  const read = (async () => {
+    try {
+      const account = describeAccount(await timeout(api().GetAccount()))
+      if (revision !== walletRevision) return getWalletSnapshot()
+      lastWalletReadAt = Date.now()
+      const generation = ++balanceGeneration
+      const previous = snapshot.state==='connected' && account.state==='connected' &&
+        snapshot.address===account.address && snapshot.chainId===account.chainId ? snapshot.native : null
+      const next = emit({...account,accountLatencyMs:Math.round(performance.now()-start),
+        native:previous,balanceChecking:account.state==='connected'})
+      void updateBalance(account,generation)
+      return next
+    } catch (error) {
+      if (revision !== walletRevision) return getWalletSnapshot()
+      balanceGeneration++
+      return emit({state:'error',message:error.message||'Unable to read Adena.'})
+    }
+  })()
+  activeRead = read
+  try { return await read } finally { if (activeRead===read) activeRead=null }
 }
 // Connection permission propagation can lag behind popup approval. Retry account
 // reads only; never reopen a permission or transaction popup automatically.
@@ -74,19 +131,28 @@ export async function connectWallet() {
   const wallet=api()
   if(typeof wallet?.AddEstablish!=='function')throw Error('Install or enable Adena in this browser.')
   connecting=true
+  const revision = walletRevision
   try {
     // AddEstablish can open Adena to unlock and approve. GetAccount alone cannot.
     emit({state:'connecting',message:'Open the Adena window to unlock or approve the connection.'})
     const response=await wallet.AddEstablish('Grant Rooms')
+    if (revision!==walletRevision) return getWalletSnapshot()
     if(response?.code!==0&&response?.type!=='ALREADY_CONNECTED'){
       const account=await refreshWallet({force:true})
       const fallback=account.state==='locked'?'Unlock Adena and try connecting again.':'The wallet connection was not approved.'
       throw Error(walletError(response,fallback))
     }
+    if (manuallyDisconnected) persistDisconnectState(false)
+    const connectedRevision = walletRevision
     const account=await readEstablishedAccount(()=>refreshWallet({force:true}))
+    if (connectedRevision!==walletRevision) return getWalletSnapshot()
     if(account.state!=='connected'&&account.state!=='wrong-network'){emit(account);throw Error(account.message)}
     return account
-  }catch(error){if(snapshot.state==='connecting')emit({state:'error',message:error.message||'Connection failed. Check Adena and try again.'});throw error}
+  }catch(error){
+    if (manuallyDisconnected) emit(disconnectedState())
+    else if(snapshot.state==='connecting')emit({state:'error',message:error.message||'Connection failed. Check Adena and try again.'})
+    throw error
+  }
   finally{connecting=false}
 }
 export async function freshWalletAccount(){
@@ -99,6 +165,7 @@ export function buildContractRequest(action,realm,chainId,rpc){
   return {messages:[{type:'/vm.m_call',value}],networkInfo:{chainId,rpcUrl:rpc}}
 }
 export async function requestContract(request,{onStatus=()=>{}}={}){
+  if (manuallyDisconnected) throw Error('Connect wallet before signing.')
   if(signing)throw Error('A wallet request is already in progress. Check Adena.')
   if(typeof api()?.DoContract!=='function')throw Error('Adena signing API unavailable. Unlock or update the extension.')
   signing=true
@@ -126,6 +193,7 @@ export function watchWallet(){
   function tick(){
     clearTimeout(timer)
     if(document.hidden){return}
+    if(manuallyDisconnected){schedule();return}
     const provider=api()
     if(provider?.GetAccount&&!prewarmed){prewarmed=true;void rpcClient.select().catch(()=>{})}
     if(provider?.GetAccount && provider!==registered){

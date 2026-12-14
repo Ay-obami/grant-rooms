@@ -177,6 +177,10 @@ with isolated_profile() as profile:
             connect_public('g13c6w4ssnu7ja3jemkxq05ct7qfc96gfuqqfn9a')
             until("document.querySelector('#vendor-invoices-records').textContent.includes('TRAIN-TEST-001')",80)
             assert evaljs("!document.querySelector('#owned-programs-records').textContent.includes('Research Innovation Fund')")
+            evaljs("document.querySelector('#wallet-disconnect').click()")
+            until("document.querySelector('#role-workspace').hidden && document.querySelector('#wallet-address').hidden")
+            assert evaljs("!document.querySelector('#managed-rooms-records').children.length && !document.querySelector('#vendor-invoices-records').children.length")
+            assert evaljs("document.querySelector('#filter').elements.owner.value===''" )
             load(target.removeprefix('./'))
             assert evaljs("document.querySelector('#action-form').elements.id.value==='4' && [...document.querySelector('#action-form').elements.operation.options].every(o=>o.value.includes('ProgramOwner'))")
             load('dashboard.html?room=7')
@@ -362,11 +366,15 @@ with isolated_profile() as profile:
                 let connected = false
                 window.testWalletLocked = location.pathname.endsWith('/setup.html')
                 window.connectionRequests = 0
+                window.accountReads = 0
                 window.denyConnection = false
                 window.lockedConnectionRequests = 0
                 window.adena = {
-                    GetAccount: async () => window.testWalletLocked ? {code: 2000, type: 'WALLET_LOCKED'}
-                        : connected ? {code: 0, data: {address, chainId: 'onyx-1'}} : {code: 1000, type: 'NOT_CONNECTED'},
+                    GetAccount: async () => {
+                        window.accountReads++
+                        return window.testWalletLocked ? {code: 2000, type: 'WALLET_LOCKED'}
+                            : connected ? {code: 0, data: {address, chainId: 'onyx-1'}} : {code: 1000, type: 'NOT_CONNECTED'}
+                    },
                     AddEstablish: async () => {
                         window.connectionRequests++
                         if (window.testWalletLocked) window.lockedConnectionRequests++
@@ -442,6 +450,21 @@ with isolated_profile() as profile:
             evaljs("document.querySelector('#connect').click()")
             until("document.querySelector('#action-form [name=signer]').value === " + json.dumps(signer))
             print('PASS connection sends Adena an unlock request even when locked; cancellation, retry, and refresh behave independently',flush=True)
+            assert evaljs("!document.querySelector('#wallet-disconnect').hidden")
+            evaljs("document.querySelector('#wallet-disconnect').click()")
+            until("document.querySelector('#wallet-state').textContent==='Wallet not connected'")
+            assert evaljs("document.querySelector('#wallet-address').hidden && document.querySelector('#wallet-balance').hidden")
+            assert evaljs("localStorage.getItem('grant-rooms/wallet-disconnected')==='1'")
+            assert evaljs("localStorage.getItem('grant-rooms/onyx-v2/funder').includes('Campus Grants')")
+            assert evaljs("(async()=>{const m=await import('./adena.mjs');const old=window.accountReads;await m.refreshWallet({force:true});try{await m.requestContract({});return false}catch(e){return old===window.accountReads && e.message.includes('Connect wallet')}})()")
+            load('dashboard.html')
+            until("document.querySelector('#wallet-state').textContent==='Wallet not connected'")
+            assert evaljs("window.accountReads===0 && document.querySelector('#role-workspace').hidden && !document.querySelector('#wallet-connect').hidden")
+            evaljs("document.querySelector('#wallet-connect').click()")
+            until("document.querySelector('#wallet-strip').dataset.state==='connected'")
+            assert evaljs("window.connectionRequests===1 && localStorage.getItem('grant-rooms/wallet-disconnected')===null")
+            print('PASS disconnect persists across pages, preserves drafts, blocks signing and resumes only after explicit reconnect',flush=True)
+
         if '--release-upgrade' in sys.argv:
             load('setup.html')
             evaljs("localStorage.clear();localStorage.setItem('grant-rooms/onyx-v2-wallet-qa/funder',JSON.stringify({programName:'Saved before upgrade',template:'campus',owner:'',programId:'',programHash:'',rooms:[],used:[],pending:null}));true")
