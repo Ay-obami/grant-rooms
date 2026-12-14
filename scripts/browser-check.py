@@ -139,6 +139,10 @@ with isolated_profile() as profile:
             assert proof['invoice']['state']=='paid',proof
             assert proof['receipt']['amount']=='500000',proof
             assert proof['hash']=='QOuy5okLecoJe0eGzDmHfPipCJQoZ4wJwK7Jj2UXSeY=',proof
+            load('payments.html?invoice=2')
+            until("document.querySelector('#invoice-state').textContent==='Paid on Onyx' && !document.querySelector('#receipt-card').hidden",60)
+            assert evaljs("document.querySelector('#native-receipt').getAttribute('href').endsWith('grantviews:receipt/2')")
+            print('PASS the public invoice link opens the current Onyx receipt directly',flush=True)
             print('PASS actual public V2 browser RPC, 3-room dashboard and exact invoice 2 settlement hash',flush=True)
         if '--premium-qa' in sys.argv:
             # Read-only acceptance: no extension interaction, no signing, no broadcast.
@@ -157,7 +161,7 @@ with isolated_profile() as profile:
             until("document.querySelector('#program-state').textContent.includes('#2')",30)
             assert evaljs("document.querySelector('#workspace-title').textContent")=='Adena QA Test'
             print('PASS confirmed program restoration, concise copy, conditional controls and preview restrictions',flush=True)
-            load('payments.html?invoice=2&edition=onyx-v2&room=1&role=manager')
+            load('payments.html?invoice=2&room=1&role=manager')
             until("!document.querySelector('#receipt-card').hidden",60)
             assert evaljs("document.querySelector('#review-payment').hidden")
             assert evaljs("document.querySelector('#payment-wallet').disabled")
@@ -259,7 +263,7 @@ with isolated_profile() as profile:
         if '--payment-guidance' in sys.argv:
             # Actual Onyx records, read only; no wallet signatures or broadcasts.
             for invoice,room,expected in [('6','5','This invoice is voided'),('7','5','Payment already confirmed')]:
-                load(f'payments.html?invoice={invoice}&edition=onyx-v2&room={room}&role=manager')
+                load(f'payments.html?invoice={invoice}&room={room}&role=manager')
                 until("!document.querySelector('#invoice-card').hidden && document.querySelector('#manager-note').textContent.includes("+json.dumps(expected)+")",60)
                 assert evaljs("document.querySelector('#review-payment').hidden && !document.querySelector('#invoice-action-area').hidden")
                 for width in [320,375,768,1440]:
@@ -344,15 +348,11 @@ with isolated_profile() as profile:
             until("document.querySelector('#action-form [name=signer]').value === " + json.dumps(signer))
             print('PASS public Onyx reaches simulated Adena with a normal program name and exposes room, invoice and governance controls',flush=True)
         if '--release-upgrade' in sys.argv:
-            load('payments.html?invoice=1')
-            until("document.querySelector('main h1').textContent==='Choose an invoice edition'")
-            links = evaljs("[...document.querySelectorAll('main a')].map(a => a.getAttribute('href'))")
-            assert any('edition=onyx-v2' in url for url in links),links
-            assert any('g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantviews:invoice/1' in url for url in links),links
+            load('setup.html')
             evaljs("localStorage.clear();localStorage.setItem('grant-rooms/onyx-v2-wallet-qa/funder',JSON.stringify({programName:'Saved before upgrade',template:'campus',owner:'',programId:'',programHash:'',rooms:[],used:[],pending:null}));true")
             load('setup.html')
             until("document.querySelector('[name=programName]').value==='Saved before upgrade'")
-            print('PASS old Gnoweb links distinguish V1 and V2; the preview draft is restored',flush=True)
+            print('PASS draft saved before the release is restored',flush=True)
         if '--premium-offline' in sys.argv:
             # Deliberately simulate RPC failure in this disposable browser only.
             call('Page.addScriptToEvaluateOnNewDocument',{'source':"window.fetch=async()=>{throw Error('Simulated RPC outage')};"})

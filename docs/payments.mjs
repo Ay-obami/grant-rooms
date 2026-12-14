@@ -39,7 +39,7 @@ function notice(message, action = false, inline = false) {
 function clearInvoiceNotice(){notice('');notice('',false,true)}
 
 function url(id, room) {
-  const params = new URLSearchParams({ invoice: id, edition: 'onyx-v2' })
+  const params = new URLSearchParams({ invoice: id })
   if (room) {params.set('room', room);params.set('role','manager')}
   return './payments.html?' + params
 }
