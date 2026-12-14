@@ -135,7 +135,7 @@ window.addEventListener('grant-wallet-state',e=>{
  const account=e.detail
  const previous=activeWalletAddress
  activeWalletAddress=account.state==='connected'?account.address:''
- if(activeWalletAddress&&!form.elements.owner.value)form.elements.owner.value=activeWalletAddress
+ if(!form.elements.owner.value||form.elements.owner.value===previous)form.elements.owner.value=activeWalletAddress
  syncWalletAction()
  if(previous!==activeWalletAddress){
   viewWalletAddress=activeWalletAddress
