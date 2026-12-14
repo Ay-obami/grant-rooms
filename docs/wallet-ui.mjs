@@ -41,9 +41,9 @@ export function mountWallet(header) {
     }
     const details = {
       connected:network,
-      locked:'Open Adena from your browser toolbar and unlock it. Then refresh wallet status.',
+      locked:'Unlock Adena from your browser toolbar, then choose Connect wallet.',
       missing:'Install Adena or enable its access to this site. Then refresh wallet status.',
-      'wrong-network':'Open Adena from your browser toolbar and switch to ' + network + '. Then refresh wallet status.',
+      'wrong-network':'Switch Adena to ' + network + ', then choose Connect wallet.',
       checking:'', connecting:'Approve the connection in Adena.',
       disconnected:state.message?.startsWith('Adena accepted') ? state.message : 'Connect Adena to continue.',
     }
@@ -58,7 +58,7 @@ export function mountWallet(header) {
       ? (state.balanceChecking ? 'Checking balance…' : 'Balance unavailable')
       : gnot(state.native) + (deployment.chainId === 'onyx-1' ? ' test GNOT' : ' GNOT') + (state.balanceChecking ? ' (refreshing)' : '')
 
-    const showConnect = ['checking','disconnected','connecting','error'].includes(state.state)
+    const showConnect = ['checking','disconnected','connecting','locked','wrong-network','error'].includes(state.state)
     for (const button of connect) {
       button.hidden = !showConnect
       button.disabled = working || state.state === 'connecting'
@@ -81,7 +81,7 @@ export function mountWallet(header) {
     finally {
       working = false
       paint(getWalletSnapshot())
-      if (failure) {
+      if (failure && getWalletSnapshot().state !== 'locked') {
         q('wallet-detail').textContent = failure
         if (guideError) guideError.textContent = failure
       }
