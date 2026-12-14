@@ -170,7 +170,7 @@ function showWalletGuide(wallet) {
   $('program-wallet-instruction').textContent = ({
     missing:'Install Adena or enable its access to this site, then refresh wallet status.',
     locked:'Choose Connect wallet and unlock Adena when it opens.',
-    'wrong-network':'Switch Adena to Onyx testnet in the extension, then choose Connect wallet.',
+    'wrong-network':'Switch Adena to Onyx testnet in the extension, then refresh wallet status.',
     connecting:'Open the Adena window to unlock or approve the connection.',
     connected:balanceKnown?'Copy your wallet address above and request test GNOT from the Onyx faucet.':
       'Your wallet is connected. Refresh wallet status if the balance is unavailable.',

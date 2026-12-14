@@ -17,16 +17,15 @@ export function mountWallet(header) {
       <div class="wallet-actions">
         <div class="wallet-balance" id="wallet-balance" hidden></div>
         <button type="button" id="wallet-copy" hidden>Copy address</button>
-        <button type="button" id="wallet-connect" class="button-primary" data-wallet-action="connect">Connect wallet</button>
+        <button type="button" id="wallet-connect" class="button-primary" data-wallet-action="toggle">Connect wallet</button>
         <button type="button" id="wallet-refresh" data-wallet-action="refresh" hidden>Refresh wallet status</button>
-        <button type="button" id="wallet-disconnect" hidden>Disconnect wallet</button>
         <a class="button button-outline" data-wallet-action="install" href="https://docs.gno.land/users/third-party-wallets/" hidden>Install Adena</a>
       </div>
     </div>`
   header.after(panel)
 
   const q = id => document.getElementById(id)
-  const connect = document.querySelectorAll('[data-wallet-action="connect"]')
+  const toggle = document.querySelectorAll('[data-wallet-action="toggle"]')
   const refresh = document.querySelectorAll('[data-wallet-action="refresh"]')
   const install = document.querySelectorAll('[data-wallet-action="install"]')
   const guideError = q('program-wallet-error')
@@ -44,7 +43,7 @@ export function mountWallet(header) {
       connected:network,
       locked:'Choose Connect wallet and unlock Adena when it opens.',
       missing:'Install Adena or enable its access to this site. Then refresh wallet status.',
-      'wrong-network':'Switch Adena to ' + network + ', then choose Connect wallet.',
+      'wrong-network':'Switch Adena to ' + network + ', then refresh wallet status.',
       checking:'', connecting:'Open the Adena window to unlock or approve the connection.',
       disconnected:state.manual ? 'Disconnected from Grant Rooms. Connect when you’re ready.' :
         state.message?.startsWith('Adena accepted') ? state.message : 'Connect Adena to continue.',
@@ -55,20 +54,19 @@ export function mountWallet(header) {
     q('wallet-address').textContent = state.address || ''
     q('wallet-address').title = state.address || ''
     q('wallet-copy').hidden = !state.address
-    q('wallet-disconnect').hidden = !state.address && state.state !== 'locked'
-    q('wallet-disconnect').disabled = working
     q('wallet-balance').hidden = state.state !== 'connected'
     q('wallet-balance').textContent = state.native == null
       ? (state.balanceChecking ? 'Checking balance…' : 'Balance unavailable')
       : gnot(state.native) + (deployment.chainId === 'onyx-1' ? ' test GNOT' : ' GNOT') + (state.balanceChecking ? ' (refreshing)' : '')
 
-    const showConnect = ['checking','disconnected','connecting','locked','wrong-network','error'].includes(state.state)
-    for (const button of connect) {
-      button.hidden = !showConnect
+    const connected = Boolean(state.address)
+    for (const button of toggle) {
+      button.textContent = connected ? 'Disconnect wallet' : 'Connect wallet'
+      button.hidden = state.state === 'missing'
       button.disabled = working || state.state === 'connecting'
     }
     for (const button of refresh) {
-      button.hidden = showConnect
+      button.hidden = !connected && state.state !== 'missing'
       button.disabled = working
     }
     for (const link of install) link.hidden = state.state !== 'missing'
@@ -92,9 +90,8 @@ export function mountWallet(header) {
     }
   }
   window.addEventListener('grant-wallet-state', e => paint(e.detail))
-  for (const button of connect) button.onclick = () => run(connectWallet)
+  for (const button of toggle) button.onclick = () => run(getWalletSnapshot().address ? disconnectWallet : connectWallet)
   for (const button of refresh) button.onclick = () => run(() => refreshWallet({force:true}))
-  q('wallet-disconnect').onclick = () => run(disconnectWallet)
   q('wallet-copy').onclick = async () => {
     const address = getWalletSnapshot().address
     if (!address) return
