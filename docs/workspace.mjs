@@ -1,4 +1,7 @@
+import {copyLink,vendorInvoiceURL} from './handoff.mjs'
+import {withWalletLock} from './acceptance.mjs'
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
+import {restorePreviewStorage} from './storage.mjs'
 import {deployment} from './deployment.mjs'
 import {connectWallet,getWalletSnapshot,isCanceled} from './adena.mjs'
 import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
@@ -70,8 +73,15 @@ function renderRoom(room, index, locked) {
   card.querySelector('.planned').textContent = planned(room.allocation)
   card.querySelector('.funded').textContent = gnot(room.funded || '0')
   card.querySelector('.available').textContent = room.id && room.available != null ? gnot(room.available) : '—'
-  card.querySelector('.deposit').hidden = !room.id||Boolean(deployment.walletQA)||deployment.signingEnabled===false
+  const fullyFunded=Boolean(room.id&&BigInt(room.funded||'0')>=BigInt(micro(room.allocation)))
+  card.querySelector('.deposit').hidden = !room.id||fullyFunded||Boolean(deployment.walletQA)||deployment.signingEnabled===false
   link(card.querySelector('.public-room'), room.id && ledgerWeb + ':room/' + room.id)
+  const vendorLink = room.id && room.treasury && funded && deployment.signingEnabled!==false && !deployment.walletQA
+    ? vendorInvoiceURL(room.id, room.treasury) : ''
+  link(card.querySelector('.open-vendor-link'), vendorLink)
+  const copyVendor = card.querySelector('.copy-vendor-link')
+  copyVendor.hidden = !vendorLink
+  copyVendor.onclick = () => copyLink(vendorLink, card.querySelector('.vendor-link-status'), 'Vendor link copied. Send it to the vendor so the room is already filled in.')
   for (const field of card.querySelectorAll('input')) {
     field.value = room[field.name] || ''
     field.disabled = locked || Boolean(room.id && field.name !== 'deposit')
@@ -79,12 +89,13 @@ function renderRoom(room, index, locked) {
       edit(() => { draft.rooms[index][field.name] = field.value })
       if (field.name === 'allocation') card.querySelector('.planned').textContent = planned(field.value)
       if (field.name === 'name') card.querySelector('h3').textContent = field.value || 'Room ' + (index + 1)
-      if(field.name==='deposit')$('next-deposit').disabled=!draft.rooms.some(r=>r.id&&r.deposit&&BigInt(r.funded||0)<BigInt(micro(r.allocation)))
+      updateBulkControls(locked)
     })
   }
   const action = card.querySelector('.room-action')
-  action.textContent = room.id ? 'Review deposit' : 'Review room'
-  action.hidden=Boolean(deployment.walletQA||deployment.signingEnabled===false)
+  action.textContent = room.id ? 'Review this deposit' : 'Review this room'
+  action.classList.replace('button-primary','button-outline')
+  action.hidden=fullyFunded||Boolean(deployment.walletQA||deployment.signingEnabled===false)
   action.disabled = locked || !draft.programId || Boolean(room.id && BigInt(room.funded || '0') >= BigInt(micro(room.allocation)))
   action.addEventListener('click', () => review(room.id ? 'FundRoom' : 'AddRoom', index))
   const remove = card.querySelector('.remove-room')
@@ -94,7 +105,62 @@ function renderRoom(room, index, locked) {
   return card
 }
 
+function remaining(room){
+  return room.id?BigInt(micro(room.allocation))-BigInt(room.funded||0):0n
+}
+function eligibleRooms(creating){
+  return draft.rooms.flatMap((r,i)=>(creating?!r.id:r.id&&remaining(r)>0n&&r.deposit)?[i]:[])
+}
+function fillRemainingDeposits(){
+  change(()=>{for(const room of draft.rooms)if(room.id){const n=remaining(room);room.deposit=n>0n?amountInput(n.toString()):''}})
+}
+function updateBulkControls(locked=!ready||busy||Boolean(draft.pending)){
+  const readOnly=Boolean(deployment.walletQA)||deployment.signingEnabled===false
+  const drafts=draft.rooms.filter(r=>!r.id)
+  const unfunded=draft.rooms.filter(r=>r.id&&remaining(r)>0n)
+  const planned=unfunded.filter(r=>r.deposit)
+  const funding=planned.length?planned:unfunded
+  const available=Boolean(deployment.batches)&&!readOnly
+  const create=drafts.length
+  const count=funding.length
+  const amount=(rooms,read)=>{try{return gnot(rooms.reduce((sum,r)=>sum+read(r),0n).toString())+' test GNOT'}catch{return 'Check amounts'}}
+  const allocation=amount(drafts,r=>BigInt(micro(r.allocation)))
+  const total=amount(funding,r=>planned.length?BigInt(micro(r.deposit)):remaining(r))
+  const first=amount(funding.slice(0,3),r=>planned.length?BigInt(micro(r.deposit)):remaining(r))
+  const approvals=n=>Math.ceil(n/3)+' wallet approval'+(n>3?'s':'')+' (one per batch)'
+  $('bulk-workflow').hidden=!available||!draft.rooms.length
+  $('create-batch-panel').hidden=!available||!create
+  $('fund-batch-panel').hidden=!available||!count
+  $('bulk-overview').textContent=drafts.length+' draft'+(drafts.length===1?'':'s')+' · '+(draft.rooms.length-drafts.length)+' confirmed · '+(draft.rooms.length-drafts.length-unfunded.length)+' fully funded'
+  $('create-batch-summary').textContent=!draft.programId?'Create the program first. '+create+' room drafts saved.':create+' room'+(create===1?'':'s')+' · '+allocation+' planned · '+approvals(create)+(create>3?'. Next batch: 3 rooms.':'')
+  $('fund-batch-summary').textContent=count+' room'+(count===1?'':'s')+' · '+total+' '+(planned.length?'planned deposit':'remaining funding')+' · '+approvals(count)+(count>3?'. Next batch: '+first+'.':'')+(planned.length&&planned.length<unfunded.length?' · '+(unfunded.length-planned.length)+' other room(s) not included.':'')
+  $('batch-limit').hidden=!create&&!count
+  if(!create&&!count)$('bulk-overview').textContent='All confirmed rooms are fully funded. Add room drafts to extend this program.'
+  $('batch-rooms').textContent=create>3?'Review next 3 rooms':create===1?'Review room creation':'Review all '+create+' rooms'
+  $('batch-fund').textContent=(count>3?'Review next 3 deposits':count===1?'Review funding':'Review funding for '+count+' rooms')
+  $('batch-rooms').disabled=locked||!draft.programId||!create||!available
+  $('batch-fund').disabled=locked||!count||!available
+  $('next-room').disabled=locked||readOnly||!draft.programId||!create
+  $('plan-deposits').disabled=locked||readOnly||!unfunded.length
+  $('next-deposit').disabled=locked||readOnly||!planned.length
+}
 function updateOwnerAction(wallet){const node=$('connect');node.hidden=Boolean(draft.programId)||wallet.state!=='connected'||draft.owner===wallet.address;node.textContent='Use connected wallet'}
+function showWalletGuide(wallet) {
+  const connected = wallet.state === 'connected'
+  const balanceKnown = wallet.native != null
+  const funded = connected && balanceKnown && BigInt(wallet.native) > 0n
+  $('program-wallet-guide').hidden = deployment.chainId!=='onyx-1' || deployment.signingEnabled===false || Boolean(draft.programId) || funded
+  $('program-install-wallet').hidden = !['missing','checking'].includes(wallet.state)
+  $('program-check-wallet').hidden = connected
+  $('program-get-funds').hidden = !connected || !balanceKnown
+  $('program-wallet-instruction').textContent = ({
+    missing:'Install Adena or enable its access to this site, then check your wallet.',
+    locked:'Unlock Adena, then check your wallet to continue.',
+    'wrong-network':'Switch Adena to Onyx testnet, then check your wallet.',
+    connected:balanceKnown?'Copy your wallet address above and request test GNOT from the Onyx faucet.':
+      'Your wallet is connected. If the balance is unavailable, use Refresh wallet above.',
+  })[wallet.state] || 'Connect Adena on Onyx testnet to create your program.'
+}
 function render() {
   const locked = !ready || busy || Boolean(draft.pending)
   for (const name of ['programName', 'template', 'owner']) {
@@ -103,32 +169,26 @@ function render() {
   }
   $('connect').disabled = locked
   $('retry-pending').textContent='Review saved request'
-  const wallet=getWalletSnapshot(); updateOwnerAction(wallet)
+  const wallet=getWalletSnapshot(); updateOwnerAction(wallet); showWalletGuide(wallet)
   $('workspace-title').textContent=draft.programId?draft.programName:'Create a program'
   $('workspace-context').textContent=draft.programId?'Program #'+draft.programId:'New program'
-  const qa=Boolean(deployment.walletQA),roomReadOnly=qa||deployment.signingEnabled===false
+  const qa=Boolean(deployment.walletQA),roomReadOnly=qa||deployment.signingEnabled===false,cliDisabled=qa||Boolean(deployment.acceptanceOwner)||deployment.walletOnly||deployment.signingEnabled===false
   $('room-release-note').hidden=!roomReadOnly
-  $('qa-name-help').hidden=!qa||Boolean(draft.programId)
-  $('room-release-note').textContent=qa?'Room creation and funding are not enabled in this wallet preview.':'Room creation and funding are unavailable in this read-only preview.'
+  $('room-release-note').textContent='Room creation and funding are unavailable with this access level.'
   $('room-advanced').hidden=roomReadOnly
+  $('add-many').hidden=roomReadOnly
   $('add-one').hidden=roomReadOnly
   $('add-one').disabled=locked||roomReadOnly
-  for(const node of document.querySelectorAll('.cli-only'))node.hidden=qa||deployment.signingEnabled===false
+  for(const node of document.querySelectorAll('.cli-only'))node.hidden=cliDisabled
   $('rooms-empty-copy').textContent=roomReadOnly?'':draft.programId?'Add a room to plan its first budget.':'Plan your first room, then create the program.'
-  $('sign-cli').hidden=qa||deployment.signingEnabled===false
-  $('sign-cli').disabled=qa||deployment.signingEnabled===false
+  $('sign-cli').hidden=cliDisabled
+  $('sign-cli').disabled=cliDisabled
   $('program-action').textContent='Review & create'
   $('rooms-empty-copy').hidden=roomReadOnly
   $('empty-rooms').querySelector('.empty-symbol').hidden=roomReadOnly
   $('new-program').hidden = !draft.programId&&!draft.programName&&!draft.rooms.length
   $('new-program').disabled = locked
-  $('next-room').disabled=locked||!draft.programId||!draft.rooms.some(room=>!room.id)
-  $('plan-deposits').disabled=locked||!draft.rooms.some(room=>room.id&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
-  $('next-deposit').disabled=locked||!draft.rooms.some(room=>room.id&&room.deposit&&BigInt(room.funded||0)<BigInt(micro(room.allocation)))
-  $('batch-rooms').hidden=!deployment.batches
-  $('batch-fund').hidden=!deployment.batches
-  $('batch-rooms').disabled=locked||!draft.programId||!draft.rooms.some(r=>!r.id)
-  $('batch-fund').disabled=locked||!draft.rooms.some(r=>r.id&&r.deposit)
+  updateBulkControls(locked)
   renderArchives()
   for (const node of $('restore-program').elements) node.disabled = locked
   $('program-action').hidden = Boolean(draft.programId)
@@ -147,15 +207,15 @@ function render() {
     $('pending-label').textContent = pending.title
     $('pending-command').textContent = cliCommand(pending)
     $('pending-hash').value = pending.hash || ''
-    $('pending-hash').disabled = busy
+    $('pending-hash').disabled = busy||Boolean(pending.hash)
     $('verify').disabled = busy
-    $('clear-pending').disabled = busy || Boolean(pending.requestKey&&!pending.rejected)
+    $('clear-pending').disabled = busy || Boolean((pending.requestKey||pending.hash)&&!pending.rejected)
     $('recover-pending').hidden = !pending.requestKey
     $('recover-pending').disabled=busy
     $('retry-pending').hidden=!pending.requestKey
-    $('retry-pending').disabled=busy||Boolean(pending.hash)
+    $('retry-pending').disabled=busy||Boolean(pending.hash&&!pending.rejected)
     $('verify').disabled=busy||!pending.hash
-    $('clear-pending').hidden=Boolean(pending.requestKey&&!pending.rejected)
+    $('clear-pending').hidden=Boolean((pending.requestKey||pending.hash)&&!pending.rejected)
     link($('pending-link'), pending.hash && txURL(pending.hash))
   }
 }
@@ -214,7 +274,8 @@ function showReview(action){
 function makeBatch(kind){
   if(!deployment.batches||draft.pending||busy||!ready)throw Error('Batch actions are not enabled.')
   const creating=kind==='AddRoomsBatch'
-  const indices=draft.rooms.flatMap((r,i)=>(creating?!r.id:r.id&&r.deposit)?[i]:[]).slice(0,3)
+  const eligible=eligibleRooms(creating)
+  const indices=eligible.slice(0,3)
   if(!indices.length)throw Error('No eligible rooms.')
   const individual=indices.map(i=>makeAction(creating?'AddRoom':'FundRoom',i))
   const entries=individual.map(a=>{
@@ -222,14 +283,15 @@ function makeBatch(kind){
     return a.args[0]+':'+a.send.replace('ugnot','')
   }).join(creating?'\n':',')
   const total=creating?0n:individual.reduce((sum,a)=>sum+BigInt(a.send.replace('ugnot','')),0n)
+  const allocation=creating?individual.reduce((sum,a)=>sum+BigInt(a.args[4]),0n):0n
   if(total>9223372036854775807n)throw Error('Batch amount exceeds integer limit.')
   return keyedAction({func:kind,indices,owner:individual[0].owner,send:creating?'':total+'ugnot',args:creating?[draft.programId,entries]:[entries],
    title:creating?'Create '+indices.length+' rooms atomically':'Fund '+indices.length+' rooms atomically',
    gasWanted:'50000000',gasFee:'500000ugnot',maxDeposit:'5000000ugnot',
-   details:[...individual.flatMap((a,i)=>[['Entry '+(i+1),a.details.map(([k,v])=>k+': '+v).join(' · ')] ]),['CLI gas fee','0.5 test GNOT; additional storage deposits may apply'],['Atomicity','All entries commit or all roll back']]})
+   details:[['This transaction',indices.length+' of '+eligible.length+' selected rooms'],[creating?'Total planned allocation':'Total treasury deposit',gnot((creating?allocation:total).toString())+' test GNOT'],...individual.flatMap((a,i)=>[['Room '+(i+1),a.details.map(([k,v])=>k+': '+v).join('\n')]]),['Wallet approvals','1 for this batch'+(eligible.length>3?'; '+(eligible.length-indices.length)+' room(s) remain for later review':'')],['Fees','Actual fees and storage costs are shown in Adena'],['Atomicity','All entries commit or all roll back']]})
 }
 $('batch-rooms').onclick=()=>{try{showReview(makeBatch('AddRoomsBatch'))}catch(e){fail(e)}}
-$('batch-fund').onclick=()=>{try{showReview(makeBatch('FundRoomsBatch'))}catch(e){fail(e)}}
+$('batch-fund').onclick=()=>{try{if(!eligibleRooms(false).length) {fillRemainingDeposits();render()}showReview(makeBatch('FundRoomsBatch'))}catch(e){fail(e)}}
 function stage(action) {
   const current = load()
   if (JSON.stringify(current) !== JSON.stringify(draft)) {
@@ -280,7 +342,8 @@ async function applyConfirmed(result,hash){
     if(hash)draft.used.push(hash)
     draft.pending = null
   })
-  say(kind==='CreateProgram'?'Program created successfully.':kind==='AddRoom'?'Room created successfully.':'Transaction confirmed.')
+  say('',true)
+  say(kind==='CreateProgram'?'Program created successfully.':kind==='AddRoom'?'Room created successfully.':kind==='AddRoomsBatch'?result.rooms.length+' rooms created in one confirmed batch.':kind==='FundRoomsBatch'?result.rooms.length+' rooms funded in one confirmed batch.':'Transaction confirmed.')
   if (kind === 'FundRoom') await refresh([draft.rooms[pending.index]])
   if(kind==='AddRoomsBatch')await refresh()
 }
@@ -290,10 +353,10 @@ async function refresh(rooms = draft.rooms.filter(room => room.id)) {
   change(() => results.forEach((result, index) => {
     if (result.status === 'fulfilled') Object.assign(rooms[index], {
       funded: result.value.funded, available: result.value.available,
-    })
+    });else rooms[index].available=null
   }))
   if (results.some(result => result.status === 'rejected')) {
-    say('Some balances could not be refreshed. Use the public room link or try again.')
+    say('Some balances are temporarily unavailable. Refresh to try again.')
   }
 }
 
@@ -321,7 +384,7 @@ $('restore-archive').onclick=()=>process(async()=>{
  say('Archived draft restored. Refresh and verify committed state before funding.')
 })
 $('next-room').onclick=()=>{const i=draft.rooms.findIndex(r=>!r.id);if(i>=0)review('AddRoom',i)}
-$('plan-deposits').onclick=()=>{if(!confirm('Fill the remaining planned allocation for each existing room. This does not transfer funds; every deposit requires review and signature.'))return;edit(()=>{for(const room of draft.rooms)if(room.id){const remain=BigInt(micro(room.allocation))-BigInt(room.funded||0);room.deposit=remain>0n?amountInput(remain.toString()):''}});render();say('Deposits planned. Review and sign each one individually.')}
+$('plan-deposits').onclick=()=>{try{if(!confirm('Fill all remaining deposit amounts? This only prepares the amounts, and does not transfer funds.'))return;fillRemainingDeposits();render();say('Deposits prepared. Review a funding batch or an individual deposit.')}catch(e){fail(e)}}
 $('next-deposit').onclick=()=>{const i=draft.rooms.findIndex(r=>r.id&&r.deposit&&BigInt(r.funded||0)<BigInt(micro(r.allocation)));if(i>=0)review('FundRoom',i)}
 function archiveDraft() {
   if (draft.pending) throw new Error('Resolve the pending transaction before switching programs.')
@@ -343,7 +406,7 @@ async function restoreProgram(id) {
   }
   change(()=>{draft={...blank(),programId:program.id,programName:program.name,owner:program.owner,template:program.template,rooms}})
   history.replaceState(null,'',location.pathname)
-  say('Program restored from Onyx. Only its owner can sign new funding or room actions.')
+  say('')
 }
 $('restore-program').onsubmit=e=>{e.preventDefault();const id=e.currentTarget.elements.program.value;process(()=>restoreProgram(id))}
 $('new-program').onclick=()=>process(async()=>{if(archiveDraft()){change(()=>{draft=blank()});history.replaceState(null,'',location.pathname);say('New program draft ready.')}})
@@ -374,7 +437,7 @@ $('add-one').onclick = () => addRooms(1)
 $('refresh').onclick = () => process(() => refresh())
 $('program-action').onclick = () => review('CreateProgram')
 $('cancel').onclick = () => $('review').close()
-$('sign-cli').onclick = () => { try { assertSigningEnabled(); if(deployment.walletQA)throw Error('Use Adena for this wallet QA preview.'); stage(reviewed) } catch (error) { $('review').close(); fail(error) } }
+$('sign-cli').onclick = () => { try { assertSigningEnabled(); if(deployment.walletQA||deployment.acceptanceOwner||deployment.walletOnly)throw Error('Sign with Adena.'); stage(reviewed) } catch (error) { $('review').close(); fail(error) } }
 $('connect').onclick = () => process(async () => {
   const account=await connectWallet()
   if(account.state!=='connected')throw Error(account.message)
@@ -384,7 +447,7 @@ $('connect').onclick = () => process(async () => {
   say('')
 })
 async function signReviewed(action) {
-  if(deployment.walletQA&&(action.func!=='CreateProgramOnce'||!action.args[0].startsWith('Adena QA')||action.send))throw Error('Use a fresh program named Adena QA... for this test.')
+  if(deployment.walletQA&&(action.func!=='CreateProgramOnce'||!action.args[0].startsWith('Adena QA')||action.send))throw Error('This deployment permits only its designated program creation workflow.')
   const current=load()
   if(JSON.stringify(current)!==JSON.stringify(draft))throw Error('Workspace changed in another tab. Reload this tab before signing.')
   const retry=Boolean(draft.pending)
@@ -393,7 +456,7 @@ async function signReviewed(action) {
     say('Checking transaction status...',true)
     const existing=await recoverAction(action)
     if(existing)return applyConfirmed(existing,'')
-    if(action.hash)throw Error('This request already has a transaction hash. Verify it instead of signing again.')
+    if(action.hash&&!action.rejected)throw Error('Verify the existing transaction instead of signing again.')
   }
   say('Preparing transaction...',retry)
   const response=await signOnyx(action,{beforeRequest:()=>{
@@ -420,21 +483,17 @@ $('sign-wallet').onclick=()=>{
   $('review').close()
   process(async()=>{
     if(!action)throw Error('Review the request before signing.')
-    if(navigator.locks?.request){
-      await navigator.locks.request(storageKey+'/signing',{ifAvailable:true},async lock=>{
-        if(!lock)throw Error('Another Grant Rooms tab is handling a wallet request. Check that tab and Adena before retrying.')
-        await signReviewed(action)
-      })
-    }else await signReviewed(action)
+    await withWalletLock(()=>signReviewed(action))
   })
 }
 $('pending-hash').addEventListener('change', () => {
   try {
     const value = $('pending-hash').value.trim()
+    if(draft.pending.hash&&(!value||txHash(value)!==draft.pending.hash))throw Error('Verify the recorded transaction before changing its hash.')
     change(() => { draft.pending.hash = value ? txHash(value) : '' })
-    $('clear-pending').disabled = busy || Boolean(draft.pending.requestKey&&!draft.pending.rejected)
+    $('clear-pending').disabled = busy || Boolean((draft.pending.requestKey||draft.pending.hash)&&!draft.pending.rejected)
     $('verify').disabled=busy||!draft.pending.hash
-    $('retry-pending').disabled=busy||Boolean(draft.pending.hash)
+    $('retry-pending').disabled=busy||Boolean(draft.pending.hash&&!draft.pending.rejected)
     link($('pending-link'), draft.pending.hash && txURL(draft.pending.hash))
   } catch { /* Verification reports invalid hashes explicitly. */ }
 })
@@ -442,6 +501,7 @@ $('verify').onclick = () => {
   const value = $('pending-hash').value
   process(async () => {
     const hash = txHash(value)
+    if(draft.pending.hash&&draft.pending.hash!==hash)throw Error('Verify the recorded transaction first.')
     change(() => { draft.pending.hash = hash })
     await verify(hash)
   })
@@ -451,7 +511,7 @@ $('retry-pending').onclick=()=>process(async()=>{
   const action=draft.pending
   if(!action?.requestKey)throw Error('No saved request key.')
   assertSigningEnabled()
-  if(action.hash)throw Error('Verify the existing transaction hash instead of retrying.')
+  if(action.hash&&!action.rejected)throw Error('Verify the existing transaction hash instead of retrying.')
   say('Checking saved request on Onyx...',true)
   const existing=await recoverAction(action)
   if(existing)return applyConfirmed(existing,'')
@@ -459,7 +519,7 @@ $('retry-pending').onclick=()=>process(async()=>{
   showReview(structuredClone(action))
 })
 $('clear-pending').onclick = () => {
-  if (busy || !draft.pending || (draft.pending.requestKey&&!draft.pending.rejected)) return
+  if (busy || !draft.pending || ((draft.pending.requestKey||draft.pending.hash)&&!draft.pending.rejected)) return
   if (!confirm('Only clear after checking wallet activity and the public ledger. A transaction may have already been included. Do not blindly resubmit. Clear the local pending record?')) return
   edit(() => { draft.pending = null })
   say('Action cleared. Draft inputs are saved.')
@@ -475,13 +535,14 @@ window.addEventListener('storage', event => {
   if (event.key === storageKey && !busy) { draft = load(); render() }
 })
 try {
+  restorePreviewStorage(localStorage, storageKey, deployment.version, record=>Boolean(record?.pending))
   draft = load()
   save()
-} catch {
+} catch (error) {
   ready = false
-  say('Browser storage is unavailable or unreadable. Enable site storage before using this workspace.')
+  say(error.name==='PendingStorageConflict'?error.message:'Browser storage is unavailable or unreadable. Enable site storage before using this workspace.')
 }
-window.addEventListener('grant-wallet-state',e=>{const a=e.detail;if(busy||draft.pending||!ready)return;if(a.state==='connected'&&!draft.programId&&!draft.owner){change(()=>{draft.owner=address(a.address)});render()}else updateOwnerAction(a);if(a.state==='connected'&&draft.owner&&draft.owner!==a.address)say(draft.programId?'Connected wallet is not the program owner.':'Switch wallets or select Use connected wallet.')})
+window.addEventListener('grant-wallet-state',e=>{const a=e.detail;showWalletGuide(a);if(busy||draft.pending||!ready)return;if(a.state==='connected'&&!draft.programId&&!draft.owner){change(()=>{draft.owner=address(a.address)});render()}else updateOwnerAction(a);if(a.state==='connected'&&draft.owner&&draft.owner!==a.address)say(draft.programId?'Connected wallet is not the program owner.':'Switch wallets or select Use connected wallet.')})
 render()
 const params=new URLSearchParams(location.search)
 if (ready && draft.pending?.hash) process(() => verify(draft.pending.hash))

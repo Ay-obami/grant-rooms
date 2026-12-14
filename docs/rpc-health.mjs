@@ -9,7 +9,7 @@ export function createRpcClient(config, {fetcher=globalThis.fetch, now=()=>Date.
  const checking=new Map()
  let highest=BigInt(config.minimumHeight||0)
  let preferred=config.rpc
- const publicChain=config.chainId==='onyx-1'
+ const publicChain=['onyx-1','gnoland-1'].includes(config.chainId)
  const fail=msg=>new Error(msg)
  async function raw(url){
   let response
@@ -53,7 +53,7 @@ export function createRpcClient(config, {fetcher=globalThis.fetch, now=()=>Date.
   try{return await task}finally{checking.delete(endpoint)}
  }
  function candidates(){return [...new Set([preferred,...endpoints])]}
- function unavailable(errors){return fail('Onyx network unavailable or stale. Your draft and pending transaction are preserved. Do not resubmit until verified. '+errors.join(' '))}
+ function unavailable(errors){const e=fail('Onyx network unavailable or stale. Your draft and pending transaction are preserved. Do not resubmit a pending transaction until its status is verified.');e.cause=errors.join(' ');return e}
  async function select(force=false){
   const choices=candidates()
   if(!publicChain)return choices[0]

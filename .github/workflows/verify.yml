@@ -2,7 +2,7 @@ name: Verify Grant Rooms
 on:
   pull_request:
   push:
-    branches: [main, product-hardening, release-gates-v2, v2-release-readiness, v2-readonly-preview]
+    branches: [main, product-hardening, release-gates-v2, v2-release-readiness, v2-readonly-preview, v2-wallet-qa, v2-release-candidate, v2-public-release]
 permissions:
   contents: read
 jobs:
@@ -38,9 +38,16 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests websocket-client
-      - run: python3 scripts/browser-check.py --full-testnet
+      - run: python3 scripts/browser-check.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Test public batch review workflow when enabled
+        run: |
+          if node --input-type=module -e "import {deployment as d} from './docs/deployment.mjs'; process.exit(d.batches && d.walletOnly && !d.walletQA ? 0 : 1)"; then
+            python3 scripts/browser-check.py --skip-layout --batch-ux
+            python3 scripts/browser-check.py --skip-layout --full-testnet
+            python3 scripts/browser-check.py --skip-layout --release-upgrade
+          fi
       - run: node scripts/build-v2-preview.mjs
       - run: GRANT_DOCS_ROOT="$PWD/.tools/v2-preview/docs" python3 scripts/browser-check.py --offline-preview

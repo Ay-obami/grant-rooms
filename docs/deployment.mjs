@@ -1,6 +1,6 @@
-// Onyx signing preview. Keep the version key so saved drafts and pending requests carry over.
-export const deployment=Object.freeze({
-  "version": "onyx-v2-wallet-qa",
+// Public Onyx testnet configuration. Contract authorization remains authoritative.
+export const onyxDeployment=Object.freeze({
+  "version": "onyx-v2",
   "chainId": "onyx-1",
   "rpc": "https://gno.rpc.testnet.cumulo.me",
   "rpcFallbacks": [
@@ -19,5 +19,10 @@ export const deployment=Object.freeze({
   "requestKeys": true,
   "batches": true,
   "signingEnabled": true,
-  "testnetPreview": true
+  "walletQA": false,
+  "walletOnly": true
 })
+
+// Mainnet is deliberately separate: no contract addresses and no signing.
+export const mainnetDeployment=Object.freeze({version:'gnoland-mainnet',chainId:'gnoland-1',rpc:'https://rpc.gno.land:443',rpcFallbacks:[],minimumHeight:'1',requireLivePackages:false,realm:'',vendor:'',ledgerWeb:'',lifecycle:false,indexedDiscovery:false,requestKeys:false,batches:false,signingEnabled:false,walletOnly:true})
+export const deployment=typeof location!=='undefined'&&location.pathname.split('/').at(-1)==='mainnet.html'?mainnetDeployment:onyxDeployment

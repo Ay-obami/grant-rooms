@@ -1,3 +1,4 @@
+import {mountNetworkSelector,isMainnet} from './network.mjs'
 import {deployment} from './deployment.mjs'
 import {rpcClient} from './rpc-health.mjs'
 import {mountWallet} from './wallet-ui.mjs'
@@ -19,15 +20,10 @@ window.addEventListener('storage', event => {
   if (event.key === key) { preference = ['system','light','dark'].includes(event.newValue) ? event.newValue : 'system'; apply() }
 })
 function mount() {
-  if(deployment.testnetPreview||deployment.signingEnabled===false||deployment.walletQA){
-    const banner=document.createElement('aside')
-    banner.className='release-preview-banner'
-    banner.setAttribute('role','status')
-    banner.textContent=deployment.walletQA?'Testnet preview · Only QA program creation is enabled. Use test funds only.':deployment.signingEnabled===false?'Testnet preview · Read-only access.':'Onyx testnet · Use test GNOT only.'
-    document.body.prepend(banner)
-  }
   const header = document.querySelector('.masthead-inner, .nav-inner')
   if (!header) return
+  mountNetworkSelector(header)
+  if(!isMainnet&&(deployment.signingEnabled===false||deployment.walletQA||deployment.acceptanceOwner)){const limitation=document.createElement('p');limitation.className='network-access-note';limitation.textContent=deployment.signingEnabled===false?'Read-only access on this network.':deployment.walletQA?'Only program creation is available on this deployment.':'Transaction access is limited to authorized acceptance programs.';(header.closest('header')||header).after(limitation)}
   if(header.closest('.masthead'))mountWallet(header.closest('header')||header)
   const label = document.createElement('label')
   label.className = 'theme-control'
@@ -48,13 +44,13 @@ function mount() {
   const network=document.createElement('button')
   network.type='button'; network.className='rpc-health-control'
   network.textContent='Check network'
-  network.title='Verify the Onyx chain, block freshness and package availability'
+  network.title='Check whether the network is ready for transactions'
   const status=document.createElement('span')
   status.className='rpc-health-status';status.setAttribute('role','status')
   network.onclick=async()=>{
     network.disabled=true; status.textContent='Checking...'
-    try{await rpcClient.select(true);status.textContent='Network verified';status.dataset.state='ready'}
-    catch{status.textContent='Network unavailable or stale';status.dataset.state='error'}
+    try{await rpcClient.select(true);status.textContent='Network available';status.dataset.state='ready'}
+    catch{status.textContent='Network unavailable. Try again.';status.dataset.state='error'}
     finally{network.disabled=false}
   }
   const health=document.createElement('details')

@@ -2,6 +2,16 @@ import {address, readStruct, recordId, realm, query, rpc, gnot} from './onyx-wor
 import {readRoom, readInvoice, vendor} from './onyx-payments.mjs'
 const num = name => [name, 'number']
 const str = name => [name, 'text']
+export async function readRoomLifecycle(id) {
+  const args=[recordId(id)], method='ReadRoomLifecycle'
+  const fields=[['frozen','Frozen'],['closed','Closed'],['closeHeight','CloseHeight'],['closeApproved','CloseApproved'],['returned','Returned'],['approvalThreshold','ApprovalThreshold']]
+  const entries=await Promise.all(fields.map(async ([key,field])=>[key,await readInt(realm,method,args,'.'+field)]))
+  const pendingManager=await readText(realm,method,args,'.PendingManager')
+  const result={...Object.fromEntries(entries),pendingManager}
+  for(const key of ['frozen','closed','closeApproved'])if(!['0','1'].includes(result[key]))throw Error('Invalid room lifecycle response.')
+  return result
+}
+export function readPendingProgramOwner(id){return readText(realm,'ReadPendingProgramOwner',[recordId(id)])}
 export function readProgram(id) {
   return readStruct(realm, 'ReadProgram', id, 'Program', [num('id'),str('owner'),str('name'),str('template'),num('roomCount')])
 }
@@ -9,17 +19,17 @@ export async function readScalar(pkg,method,args,suffix='') {
   const expression = pkg + '.' + method + '(' + args.join(',') + ')' + suffix
   const url = rpc + '/abci_query?' + new URLSearchParams({path:'"vm/qeval_json"',data:JSON.stringify(btoa(expression))})
   const response = (await query(url)).response.ResponseBase
-  if (response.Error !== null) throw new Error('Could not read this program room position.')
+  if (response.Error !== null) throw new Error('This record could not be retrieved. Check the ID or try again.')
   const decoded = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(response.Data), x=>x.charCodeAt(0))))
   const value = decoded.results?.[0]
-  if (!value) throw new Error('Unexpected scalar response.')
+  if (!value) throw new Error('The network returned an incomplete record. Try again.')
   return value
 }
 export async function readInt(pkg,method,args,suffix='') {
   const value=await readScalar(pkg,method,args,suffix)
   if(!value.N)return '0'
   const data = Uint8Array.from(atob(value.N), x=>x.charCodeAt(0))
-  if (data.length !== 8) throw new Error('Unexpected room ID encoding.')
+  if (data.length !== 8) throw new Error('The network returned an invalid record. Try again.')
   return new DataView(data.buffer).getBigInt64(0,true).toString()
 }
 
@@ -28,7 +38,7 @@ export async function readText(pkg,method,args,suffix='') {
  const decoded=value.V?.value ?? (typeof value.V==='string'?value.V:undefined)
  if(typeof decoded==='string')return decoded
  if(value.V==null||Object.keys(value.V).length===0)return ''
- throw Error('Unexpected text encoding.')
+ throw Error('The network returned an invalid record. Try again.')
 }
 export async function readProgramRoomID(programID, position) {
  return recordId(await readInt(realm,'ProgramRoomID',[recordId(programID),recordId(position)]))

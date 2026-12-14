@@ -1,20 +1,20 @@
 # Grant Rooms
 
-> **Product hardening branch:** redesigned workspace, responsive theme system and read-only discovery against the existing Onyx V1 deployment. The candidate V2 financial contracts are not deployed. See [release notes](docs/product-hardening.md), [V2 acceptance protocol](docs/release-gates-v2.md) and [release manifest](docs/deployment.mjs).
+> **Onyx V2 public testnet release:** signed Adena workflows, isolated native treasuries, atomic batches, receipt verification, governance and fund recovery. Mainnet is read-only until its contracts are deployed and verified. Use test GNOT only. See [acceptance evidence](docs/onyx-release-acceptance.md) and [release manifest](docs/deployment.mjs).
 
 Give every grant its own treasury. Pay a vendor-issued invoice once and let the vendor and funder verify the same settlement.
 
 Grant Rooms is a solo Gnome Tavern project for Gno.land. In the campus walkthrough, Blue pays a vendor invoice from its own budget. Red keeps its balance, and the vendor’s receipt identifies which grant paid.
 
-[Open the product landing page](https://ay-obami.github.io/grant-rooms/), [set up a program](https://ay-obami.github.io/grant-rooms/setup.html), or [try invoices and payments](https://ay-obami.github.io/grant-rooms/payments.html). The [landing narration](docs/landing-narration.md) covers the demo opening. To preview the landing page locally, run `python3 -m http.server 8000 --directory docs` and open `http://localhost:8000`.
+[Open the public release](https://ay-obami.github.io/grant-rooms/), [set up a program](https://ay-obami.github.io/grant-rooms/setup.html), or [try invoices and payments](https://ay-obami.github.io/grant-rooms/payments.html). The [landing narration](docs/landing-narration.md) covers the demo opening. To preview the landing page locally, run `python3 -m http.server 8000 --directory docs` and open `http://localhost:8000`.
 
 ## Build status
 
-This repository contains the implementation spec, the program and room realm, and a reproducible local feasibility demo. The full product and public Onyx deployment are tracked in the [Gnome Tavern MVP milestone](https://github.com/Ay-obami/grant-rooms/milestone/1). December 16 is the internal delivery target.
+The V2 contracts are live on Onyx and the planned signed wallet workflows and payment prevention UI checks have passed. The [final acceptance record](docs/onyx-release-acceptance.md) distinguishes actual transactions, read-only verification, simulations and remaining limitations. Both wallet accounts were controlled by one tester; independent operator and developer trials, a security audit and mainnet deployment remain outstanding.
 
 ## Run the local smoke test
 
-For the candidate contract suite, run `bash scripts/bootstrap-gno.sh --onyx` then `GRANT_ROOMS_GNO_VERSION=v1.8.1-rc.1 bash scripts/smoke-local.sh`. Run `node --test tests/client.test.mjs` for client tests and `python3 scripts/browser-check.py --live` for optional read-only browser checks (Chrome, requests and websocket-client).
+For the V2 contract suite, run `bash scripts/bootstrap-gno.sh --onyx` then `GRANT_ROOMS_GNO_VERSION=v1.8.1-rc.1 bash scripts/smoke-local.sh`. Run `node --test tests/client.test.mjs` for client tests and `python3 scripts/browser-check.py --release-candidate --network-switch --batch-ux --public-v2 --payment-guidance --premium-offline` for optional read-only browser checks (Chrome, requests and websocket-client).
 
 
 Use Linux x86_64 with Bash, Git, curl, Python 3, and GNU coreutils. The bootstrap pins Gno [`v1.8.0-rc.1`](https://github.com/gnolang/gno/releases/tag/v1.8.0-rc.1) at commit `fc79041f4cd1a7b3ed4b316dc5ac14162eb78730`, the release used by the Onyx feasibility work. It verifies the release binary checksums and stores the toolchain under the checkout’s ignored `.tools/` directory.
@@ -32,7 +32,7 @@ The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno
 
 ## Shareable gnoweb views
 
-The [public Onyx ledger](https://onyx.testnets.gno.land/r/g1cjsgyp3wek577hftrt7fnn82srq0rehqhahvjc/grantviews:program/1) reads the deployed grant and invoice records in GNOT. Each page links back to its original realm record.
+The [public V2 Onyx ledger](https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/1) reads the deployed grant and invoice records in GNOT. Each page links back to its original realm record.
 
 Open these paths on a gnoweb instance connected to the chain where the realms are deployed. The pages read committed state and are accessible without a wallet. The smoke test checks them over HTTP on a local gnoweb instance.
 

@@ -1,3 +1,4 @@
+import {vendorInvoiceURL} from './handoff.mjs'
 import {readSettlement} from './onyx-payments.mjs'
 import {deployment} from './deployment.mjs'
 import {address, gnot, recordId, walletAccount, ledgerWeb, roomBalance} from './onyx-workspace.mjs'
@@ -15,7 +16,7 @@ function actions(...nodes){const div=el('div',null,'panel-actions');div.append(.
 function roomCard(room){const article=card(room.name+' · #'+room.id,room.team+' · Program #'+room.programId)
 article.append(info([['Allocated',amount(room.allocated)],['Funded',amount(room.funded)],['Spent',amount(room.spent)],['Available',room.available==null?'Read unavailable':amount(room.available)],['Manager',room.manager],['Treasury',room.treasury]]))
 if(BigInt(room.untracked||0)>0n||BigInt(room.shortfall||0)>0n)article.append(el('p','Reconciliation alert: untracked '+amount(room.untracked||0)+', shortfall '+amount(room.shortfall||0),'notice'))
-article.append(actions(link('Room ledger',ledgerWeb+':room/'+room.id),link('Governance','./governance.html?room='+encodeURIComponent(room.id)),...(deployment.walletQA||deployment.signingEnabled===false?[]:[link('Invoice this room','./payments.html?role=vendor&room='+encodeURIComponent(room.id)+'&treasury='+encodeURIComponent(room.treasury),true)])))
+article.append(actions(link('Room ledger',ledgerWeb+':room/'+room.id),link('Governance','./governance.html?room='+encodeURIComponent(room.id)),...(deployment.walletQA||deployment.signingEnabled===false?[]:[link('Invoice this room',vendorInvoiceURL(room.id,room.treasury),true)])))
 return article}
 function programCard(program){const article=card(program.name+' · #'+program.id,program.template+' · '+program.roomCount+' rooms')
 article.append(info([['Owner',program.owner],['Program ID',program.id]]))
@@ -38,7 +39,7 @@ function showRooms(rooms){
 }
 async function openProgram(id){$('program-lookup').elements.program.value=String(id);$('program-view').hidden=true;showRooms([]);message('Reading program and rooms from Onyx…');const p=await readProgram(recordId(id));const count=BigInt(p.roomCount);const limit=Number(count>50n?50n:count);const rooms=[];let failed=0
 for(let i=1;i<=limit;i+=5){const batch=await Promise.allSettled(Array.from({length:Math.min(5,limit-i+1)},(_,j)=>readProgramRoomID(p.id,String(i+j)).then(readRoom).then(withBalance)));for(const r of batch){if(r.status==='fulfilled')rooms.push(r.value);else failed++}}
-$('program-view').hidden=false;$('program-title').textContent=p.name+' · #'+p.id;$('program-owner').textContent=p.owner;$('manage-program').href='./setup.html?program='+encodeURIComponent(p.id);$('native-program').href=ledgerWeb+':program/'+p.id
+$('program-view').hidden=false;$('campus-receipt').hidden=!(p.id==='1' && params.get('case')==='campus');$('program-title').textContent=p.name+' · #'+p.id;$('program-owner').textContent=p.owner;$('manage-program').href='./setup.html?program='+encodeURIComponent(p.id);$('native-program').href=ledgerWeb+':program/'+p.id
 const values=totals(rooms);$('metrics').replaceChildren(...Object.entries(values).map(([name,value])=>{const div=el('div',null,'metric');div.append(el('p',name[0].toUpperCase()+name.slice(1)),el('strong',(failed>0||count>BigInt(limit)||(name==='available'&&rooms.some(r=>r.available==null)))?'Unavailable':gnot(value)),el('p','test GNOT'));return div}))
 const incomplete=failed>0||count>BigInt(limit)||rooms.some(r=>r.available==null);$('program-note').textContent=incomplete?'Incomplete records: '+rooms.length+' of '+count+' rooms loaded; incomplete totals are withheld. Consult the native ledger for complete records.':'Totals include all '+count+' rooms in this program.'
 $('program-rooms').replaceChildren(...rooms.map(roomCard));showRooms(rooms);message(incomplete?'Program read incomplete; some totals cannot be verified.':'Program loaded from Onyx.');$('program-view').scrollIntoView({block:'start'})

@@ -36,7 +36,7 @@
       <button type="button" class="button button-outline" data-role="funder" aria-pressed="true">Funder</button>
     </div>
 
-    <p id="payment-release-note" class="inline-info" hidden>Invoices and receipts are available to view. Payment signing is not enabled in this wallet preview.</p><div class="payment-grid">
+    <p id="payment-release-note" class="inline-info" hidden>Invoices and receipts are available to view. Signing is unavailable with this access level.</p><div class="payment-grid">
       <section id="vendor-view" class="workspace-panel role-panel" aria-labelledby="vendor-title" hidden>
         <div class="panel-header"><div><h2 id="vendor-title">New invoice</h2><p>Payment goes to the issuing wallet.</p></div></div>
         <form id="vendor-form">
@@ -60,19 +60,27 @@
           </div>
           <div class="panel-actions">
             <button type="submit" class="button button-primary">Find invoice</button>
-            <a href="?invoice=1&amp;room=1">View example</a>
+            <a href="?invoice=1&amp;room=1">View recorded invoice</a>
           </div>
         </form>
         <article id="invoice-card" class="room-card role-panel" hidden>
           <div class="panel-header"><h3 id="invoice-heading"></h3><span id="invoice-state"></span></div>
           <dl id="invoice-terms" class="term-list"></dl>
-          <p id="manager-note" class="notice"></p>
-          <div class="panel-actions">
-            <button type="button" class="button button-primary" id="review-payment" hidden>Review payment</button>
-            <button type="button" class="button button-outline" id="review-void" hidden>Void invoice</button>
-            <a id="native-invoice">Public invoice</a>
-            <a id="share-invoice">Share invoice</a>
+          <div id="invoice-action-area" class="invoice-action-area" hidden>
+            <p id="manager-note" class="payment-guidance" role="status" aria-live="polite"></p>
+            <p id="payment-inline-error" class="payment-guidance" data-tone="warning" role="alert"></p>
+            <div class="panel-actions">
+              <button type="button" class="button button-primary" id="review-payment" aria-describedby="manager-note payment-inline-error" hidden>Review payment</button>
+              <button type="button" class="button button-outline" id="review-void" aria-describedby="payment-inline-error" hidden>Void invoice</button>
+            </div>
           </div>
+          <div class="panel-actions invoice-links">
+            <a id="native-invoice">Public invoice</a>
+            <a id="share-invoice">Open manager’s invoice</a>
+            <button type="button" class="button button-outline" id="copy-manager-link" hidden>Copy manager link</button>
+            <a id="owner-approval-link" hidden>Open owner approval</a>
+          </div>
+          <p id="invoice-share-status" class="context-help" role="status"></p>
         </article>
         <article id="receipt-card" class="room-card role-panel" hidden>
           <div class="panel-header"><h3>Settlement receipt</h3><span data-tone="positive">Confirmed</span></div>
@@ -100,10 +108,10 @@
       <p id="action-summary"></p>
       <div id="action-controls" hidden>
         <details class="cli-only"><summary>Advanced: command-line signing</summary><code id="payment-command"></code><button type="button" class="button button-outline" id="copy-payment">Copy command</button></details>
-        <label>Transaction hash<input id="payment-hash" autocomplete="off" spellcheck="false"></label>
+        <details class="quiet-details"><summary>Manual verification</summary><label>Transaction hash<input id="payment-hash" autocomplete="off" spellcheck="false"></label></details>
         <div class="panel-actions">
           <button type="button" class="button button-primary" id="verify-payment">Verify on Onyx</button>
-          <button type="button" class="button button-outline" id="recover-payment" hidden>Recover from chain</button><button type="button" class="button button-outline" id="retry-payment" hidden>Retry same request</button><button type="button" class="button button-outline" id="clear-payment">Clear rejected request</button>
+          <button type="button" class="button button-outline" id="recover-payment" hidden>Recover from chain</button><button type="button" class="button button-outline" id="retry-payment" hidden>Review saved request</button><button type="button" class="button button-outline" id="clear-payment">Clear rejected request</button>
         </div>
       </div>
       <div class="panel-actions"><a id="action-tx" hidden>Transaction result</a></div>
@@ -116,7 +124,7 @@
     <dl id="payment-review-terms"></dl>
     <div class="panel-actions">
       <button type="button" class="button button-primary" id="payment-wallet">Sign with Adena</button>
-      <button type="button" class="button button-outline" id="payment-cli">Use gnokey</button>
+      <button type="button" class="button button-outline" id="payment-cli">Command-line signing</button>
       <button type="button" class="button button-outline" id="payment-cancel">Cancel</button>
     </div>
   </dialog>
