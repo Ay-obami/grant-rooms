@@ -1,6 +1,6 @@
 # Invoices and payments on Onyx
 
-Open the [payments workspace](https://ay-obami.github.io/grant-rooms/payments.html) or look at the [already-settled campus invoice](https://ay-obami.github.io/grant-rooms/payments.html?invoice=1&room=1). Public invoice and receipt inspection works without a wallet.
+Open the [payments workspace](https://ay-obami.github.io/grant-rooms/payments.html) or look at the [already-settled campus invoice](https://ay-obami.github.io/grant-rooms/payments.html?invoice=1&edition=onyx-v2&room=1). Public invoice and receipt inspection works without a wallet.
 
 1. **Vendor.** Enter your public address, the grant room treasury, an invoice reference, and the amount in test GNOT. Review the terms and sign the issue action. The invoice records the signer as recipient. Share the confirmed invoice ID with the manager.
 2. **Room manager.** Load the invoice ID and your room ID. Check the canonical recipient, amount, and authorized treasury. Review is available when the selected room matches, has enough funds, and the invoice is open. Sign as the assigned manager.

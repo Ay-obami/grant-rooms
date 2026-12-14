@@ -279,3 +279,25 @@ test('payment eligibility explains rejection at the payment action',()=>{
  const approval=paymentEligibility({...base,lifecycle:{...lifecycle,approvalThreshold:'250000'}})
  assert.equal(approval.blocked,false);assert.match(approval.message,/Owner approval/)
 })
+
+test('preview storage imports archives and unresolved actions without importing twice', async () => {
+  const {restorePreviewStorage} = await import('../docs/storage.mjs')
+  const old = 'grant-rooms/onyx-v2-wallet-qa/funder'
+  const key = 'grant-rooms/onyx-v2/funder'
+  const draft = '{"programName":"New draft"}'
+  const pending = '{"pending":{"requestKey":"previous-request"}}'
+  const storage = {
+    [old]: pending,
+    [old + '/archive/1']: draft,
+    [key]: draft,
+    getItem(name) { return this[name] ?? null },
+    setItem(name, value) { this[name] = value },
+  }
+  restorePreviewStorage(storage, key, 'onyx-v2', record => Boolean(record.pending))
+  assert.equal(storage[key], pending)
+  assert.equal(storage[key + '/archive/1'], draft)
+  assert.equal(storage[key + '/archive/before-preview-recovery'], draft)
+  storage[key] = draft
+  restorePreviewStorage(storage, key, 'onyx-v2', record => Boolean(record.pending))
+  assert.equal(storage[key], draft)
+})

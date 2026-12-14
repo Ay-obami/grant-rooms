@@ -24,7 +24,7 @@ function invoiceCard(invoice){const article=card('Invoice #'+invoice.id+' · '+i
 article.append(el('span',invoice.state,'badge '+invoice.state),info([['Vendor',invoice.recipient],['Room treasury',invoice.room]]))
 const room=roomSet.find(r=>r.treasury===invoice.room)
 const role=form.elements.role.value==='manager'&&room?'manager':form.elements.role.value==='vendor'?'vendor':'funder'
-article.append(actions(link('Open invoice','./payments.html?invoice='+encodeURIComponent(invoice.id)+'&role='+role+(room?'&room='+encodeURIComponent(room.id):''),true),link(invoice.state==='paid'?'Public receipt':'Public invoice',ledgerWeb+':'+(invoice.state==='paid'?'receipt':'invoice')+'/'+invoice.id)))
+article.append(actions(link('Open invoice','./payments.html?invoice='+encodeURIComponent(invoice.id)+'&edition=onyx-v2&role='+role+(room?'&room='+encodeURIComponent(room.id):''),true),link(invoice.state==='paid'?'Public receipt':'Public invoice',ledgerWeb+':'+(invoice.state==='paid'?'receipt':'invoice')+'/'+invoice.id)))
 return article}
 async function run(work){if(busy)return;busy=true;document.querySelectorAll('form button,#connect').forEach(n=>n.disabled=true);try{await work()}catch(e){message(e.message||'Lookup failed.')}finally{busy=false;document.querySelectorAll('form button,#connect').forEach(n=>n.disabled=false)}}
 async function withBalance(room){try{return {...room,...await roomBalance(room.id)}}catch{return {...room,available:null}}}

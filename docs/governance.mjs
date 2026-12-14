@@ -1,3 +1,4 @@
+import {restorePreviewStorage} from './storage.mjs'
 import {deployment} from './deployment.mjs'
 import {withWalletLock} from './acceptance.mjs'
 import {getWalletSnapshot,isCanceled} from './adena.mjs'
@@ -115,7 +116,7 @@ form.elements.operation.value='FreezeRoom'
 form.elements.operation.onchange=fields;fields()
 const roomID=new URLSearchParams(location.search).get('room');if(roomID)form.elements.id.value=roomID
 $('release-status').textContent=deployment.lifecycle?(readOnly?'Review only. Governance signing is disabled.':'Changes require approval from the authorized wallet.'):'Governance is unavailable on this network.'
-try{pending=stored()}catch{ready=false;notice('Browser storage is unavailable. Enable site storage before continuing.')}
+try{restorePreviewStorage(localStorage,key,deployment.version,Boolean);pending=stored()}catch(error){ready=false;notice(error.name==='PendingStorageConflict'?error.message:'Browser storage is unavailable. Enable site storage before continuing.')}
 $('connect').onclick=()=>run(async()=>{form.elements.signer.value=await walletAccount();notice('')})
 window.addEventListener('grant-wallet-state',e=>{if(busy||!ready||pending)return;const a=e.detail;if(a.state==='connected'&&!form.elements.signer.value)form.elements.signer.value=a.address;render()})
 form.elements.signer.addEventListener('input',render)

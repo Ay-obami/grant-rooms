@@ -3,6 +3,7 @@ import {paymentEligibility} from './payment-eligibility.mjs'
 import {getWalletSnapshot,isCanceled} from './adena.mjs'
 import {readRoomLifecycle} from './discovery.mjs'
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
+import {restorePreviewStorage} from './storage.mjs'
 import {deployment} from './deployment.mjs'
 import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, realm, recordId, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
@@ -38,7 +39,7 @@ function notice(message, action = false, inline = false) {
 function clearInvoiceNotice(){notice('');notice('',false,true)}
 
 function url(id, room) {
-  const params = new URLSearchParams({ invoice: id })
+  const params = new URLSearchParams({ invoice: id, edition: 'onyx-v2' })
   if (room) {params.set('room', room);params.set('role','manager')}
   return './payments.html?' + params
 }
@@ -373,6 +374,7 @@ $('copy-payment').onclick = async () => {
 }
 
 try {
+  restorePreviewStorage(localStorage, key, deployment.version, record=>Boolean(record?.action))
   draft = { ...blank, ...saved() }
   if (!draft.action && query.has('invoice')) {
     draft.invoice = query.get('invoice')
@@ -381,9 +383,9 @@ try {
   }
   if(!draft.action && query.has('treasury')) { try { const treasury=address(query.get('treasury'));draft.role='vendor';draft.vendor={...draft.vendor,treasury,grantRoom:query.has('room')?recordId(query.get('room')):''} } catch(error) { notice(error.message) } }
   change(() => {})
-} catch {
+} catch (error) {
   ready = false
-  notice('Browser storage is unavailable. Enable it to save drafts and pending actions.')
+  notice(error.name==='PendingStorageConflict'?error.message:'Browser storage is unavailable. Enable it to save drafts and pending actions.')
 }
 render()
 if (ready && draft.action?.hash) run(() => verify(draft.action.hash))

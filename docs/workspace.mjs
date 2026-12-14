@@ -1,5 +1,6 @@
 import {withWalletLock} from './acceptance.mjs'
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
+import {restorePreviewStorage} from './storage.mjs'
 import {deployment} from './deployment.mjs'
 import {connectWallet,getWalletSnapshot,isCanceled} from './adena.mjs'
 import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
@@ -511,11 +512,12 @@ window.addEventListener('storage', event => {
   if (event.key === storageKey && !busy) { draft = load(); render() }
 })
 try {
+  restorePreviewStorage(localStorage, storageKey, deployment.version, record=>Boolean(record?.pending))
   draft = load()
   save()
-} catch {
+} catch (error) {
   ready = false
-  say('Browser storage is unavailable or unreadable. Enable site storage before using this workspace.')
+  say(error.name==='PendingStorageConflict'?error.message:'Browser storage is unavailable or unreadable. Enable site storage before using this workspace.')
 }
 window.addEventListener('grant-wallet-state',e=>{const a=e.detail;if(busy||draft.pending||!ready)return;if(a.state==='connected'&&!draft.programId&&!draft.owner){change(()=>{draft.owner=address(a.address)});render()}else updateOwnerAction(a);if(a.state==='connected'&&draft.owner&&draft.owner!==a.address)say(draft.programId?'Connected wallet is not the program owner.':'Switch wallets or select Use connected wallet.')})
 render()
