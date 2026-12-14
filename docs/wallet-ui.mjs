@@ -41,10 +41,10 @@ export function mountWallet(header) {
     }
     const details = {
       connected:network,
-      locked:'Unlock Adena from your browser toolbar, then choose Connect wallet.',
+      locked:'Choose Connect wallet and unlock Adena when it opens.',
       missing:'Install Adena or enable its access to this site. Then refresh wallet status.',
       'wrong-network':'Switch Adena to ' + network + ', then choose Connect wallet.',
-      checking:'', connecting:'Approve the connection in Adena.',
+      checking:'', connecting:'Open the Adena window to unlock or approve the connection.',
       disconnected:state.message?.startsWith('Adena accepted') ? state.message : 'Connect Adena to continue.',
     }
     q('wallet-state').textContent = labels[state.state] || 'Wallet unavailable'
@@ -81,7 +81,7 @@ export function mountWallet(header) {
     finally {
       working = false
       paint(getWalletSnapshot())
-      if (failure && getWalletSnapshot().state !== 'locked') {
+      if (failure) {
         q('wallet-detail').textContent = failure
         if (guideError) guideError.textContent = failure
       }

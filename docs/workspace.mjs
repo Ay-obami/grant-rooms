@@ -3,7 +3,7 @@ import {withWalletLock} from './acceptance.mjs'
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
 import {restorePreviewStorage} from './storage.mjs'
 import {deployment} from './deployment.mjs'
-import {connectWallet,getWalletSnapshot,isCanceled} from './adena.mjs'
+import {getWalletSnapshot,isCanceled} from './adena.mjs'
 import {prepareSigning,assertSigningEnabled} from './onyx-workspace.mjs'
 import {readProgram, readProgramRoomID, readRoom, amountInput} from './discovery.mjs'
 import { address, chainId, cliCommand, gnot, label, micro, roomBalance, signOnyx, txHash, txURL, verifyAction, walletAccount, ledgerWeb } from './onyx-workspace.mjs'
@@ -165,9 +165,9 @@ function showWalletGuide(wallet) {
   $('program-get-funds').hidden = !connected || !balanceKnown
   $('program-wallet-instruction').textContent = ({
     missing:'Install Adena or enable its access to this site, then refresh wallet status.',
-    locked:'Unlock Adena from your browser toolbar, then choose Connect wallet.',
+    locked:'Choose Connect wallet and unlock Adena when it opens.',
     'wrong-network':'Switch Adena to Onyx testnet in the extension, then choose Connect wallet.',
-    connecting:'Approve the connection in Adena.',
+    connecting:'Open the Adena window to unlock or approve the connection.',
     connected:balanceKnown?'Copy your wallet address above and request test GNOT from the Onyx faucet.':
       'Your wallet is connected. Refresh wallet status if the balance is unavailable.',
   })[wallet.state] || 'Connect Adena on Onyx testnet to create your program.'
@@ -449,9 +449,7 @@ $('program-action').onclick = () => review('CreateProgram')
 $('cancel').onclick = () => $('review').close()
 $('sign-cli').onclick = () => { try { assertSigningEnabled(); if(deployment.walletQA||deployment.acceptanceOwner||deployment.walletOnly)throw Error('Sign with Adena.'); stage(reviewed) } catch (error) { $('review').close(); fail(error) } }
 $('connect').onclick = () => process(async () => {
-  const account=await connectWallet()
-  if(account.state!=='connected')throw Error(account.message)
-  const owner=address(account.address)
+  const owner=await walletAccount()
   if(!draft.programId&&draft.owner!==owner){if(draft.owner&&!confirm('Replace the draft funder with the connected wallet?'))return;change(()=>{draft.owner=owner})}
   if(draft.owner!==owner)throw Error('The connected wallet differs from this program owner.')
   say('')

@@ -71,15 +71,18 @@ export async function readEstablishedAccount(read, pause=ms=>new Promise(resolve
 }
 export async function connectWallet() {
   if(connecting||signing)return getWalletSnapshot()
-  if(!api()?.AddEstablish)throw Error('Install or enable Adena in this browser.')
+  const wallet=api()
+  if(typeof wallet?.AddEstablish!=='function')throw Error('Install or enable Adena in this browser.')
   connecting=true
   try {
-    const before=await refreshWallet({force:true})
-    if(before.state==='connected'||before.state==='wrong-network')return before
-    if(before.state==='locked')throw Error('Adena is locked. Unlock the extension and refresh.')
-    emit({state:'connecting',message:'Approve the connection in Adena.'})
-    const response=await api().AddEstablish('Grant Rooms')
-    if(response?.code!==0&&response?.type!=='ALREADY_CONNECTED'){emit({state:'disconnected',message:walletError(response,'Connection was not approved.')});throw Error(snapshot.message)}
+    // AddEstablish can open Adena to unlock and approve. GetAccount alone cannot.
+    emit({state:'connecting',message:'Open the Adena window to unlock or approve the connection.'})
+    const response=await wallet.AddEstablish('Grant Rooms')
+    if(response?.code!==0&&response?.type!=='ALREADY_CONNECTED'){
+      const account=await refreshWallet({force:true})
+      const fallback=account.state==='locked'?'Unlock Adena and try connecting again.':'The wallet connection was not approved.'
+      throw Error(walletError(response,fallback))
+    }
     const account=await readEstablishedAccount(()=>refreshWallet({force:true}))
     if(account.state!=='connected'&&account.state!=='wrong-network'){emit(account);throw Error(account.message)}
     return account
