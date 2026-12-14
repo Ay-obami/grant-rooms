@@ -1,3 +1,4 @@
+import {copyLink,managerInvoiceURL} from './handoff.mjs'
 import {withWalletLock} from './acceptance.mjs'
 import {paymentEligibility} from './payment-eligibility.mjs'
 import {getWalletSnapshot,isCanceled} from './adena.mjs'
@@ -36,13 +37,7 @@ function change(update) {
 function notice(message, action = false, inline = false) {
   $(action ? 'action-notice' : inline ? 'payment-inline-error' : 'payment-notice').textContent = message
 }
-function clearInvoiceNotice(){notice('');notice('',false,true)}
-
-function url(id, room) {
-  const params = new URLSearchParams({ invoice: id })
-  if (room) {params.set('room', room);params.set('role','manager')}
-  return './payments.html?' + params
-}
+function clearInvoiceNotice(){notice('');notice('',false,true);$('invoice-share-status').textContent=''}
 
 function terms(node, rows) {
   node.replaceChildren(...rows.map(([label, value]) => {
@@ -80,7 +75,16 @@ function renderInvoice() {
   }
   terms($('invoice-terms'), fields)
   link($('native-invoice'), ledgerWeb + ':invoice/' + invoice.id)
-  link($('share-invoice'), url(invoice.id, room?.id || draft.room))
+  const selectedRoom = room?.treasury===invoice.room ? room.id :
+    draft.last?.invoice===invoice.id && draft.last.room ? draft.last.room : ''
+  const managerURL = managerInvoiceURL(invoice.id, selectedRoom)
+  const canShare = invoice.state==='open' && Boolean(selectedRoom)
+  link($('share-invoice'), canShare ? managerURL : '')
+  $('copy-manager-link').hidden = !canShare
+  $('copy-manager-link').onclick = () => copyLink(managerURL,$('invoice-share-status'),'Manager link copied.')
+  const usesApproval = canShare && lifecycle?.closed==='0' && lifecycle.frozen==='0' &&
+    BigInt(lifecycle.approvalThreshold)>0n && BigInt(invoice.amount)>=BigInt(lifecycle.approvalThreshold)
+  link($('owner-approval-link'), usesApproval ? './governance.html?' + new URLSearchParams({room:selectedRoom, approve:invoice.id}) : '')
   const manager = draft.role === 'manager'
   const readOnly=deployment.walletQA||deployment.signingEnabled===false
   const active=getWalletSnapshot()
@@ -178,8 +182,9 @@ async function inspect() {
       else notice(error.message)
     }
   }
-  if (draft.role === 'manager' && draft.room) {
-    const [room, balance, lifecycle] = await Promise.all([readRoom(draft.room), roomBalance(draft.room), deployment.lifecycle?readRoomLifecycle(draft.room):null])
+  const roomID = draft.role==='manager' ? draft.room : draft.last?.invoice===invoice.id ? draft.last.room : ''
+  if (roomID) {
+    const [room, balance, lifecycle] = await Promise.all([readRoom(roomID), roomBalance(roomID), deployment.lifecycle?readRoomLifecycle(roomID):null])
     Object.assign(current, { room, balance, lifecycle })
   }
 }
@@ -259,7 +264,7 @@ async function applyConfirmed(result,hash){
   const action=draft.action,kind=operationKind(action)
   change(next => {
     const invoice = kind === 'IssueInvoice' ? result.id : action.func==='VoidInvoice'?action.args[0]:action.args[1]
-    next.last = { title: action.title, hash, invoice, status: result.failed ? 'Rejected on Onyx' : 'Confirmed on Onyx' }
+    next.last = { title: action.title, hash, invoice, room:kind==='IssueInvoice'&&!result.failed?action.roomId:'', status: result.failed ? 'Rejected on Onyx' : 'Confirmed on Onyx' }
     next.action = null
     if(hash)next.used.push(hash)
     if (!result.failed && kind === 'IssueInvoice'){next.invoice=result.id;next.room=action.roomId||next.room}

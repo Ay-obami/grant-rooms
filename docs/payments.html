@@ -76,8 +76,11 @@
           </div>
           <div class="panel-actions invoice-links">
             <a id="native-invoice">Public invoice</a>
-            <a id="share-invoice">Share invoice</a>
+            <a id="share-invoice">Open manager’s invoice</a>
+            <button type="button" class="button button-outline" id="copy-manager-link" hidden>Copy manager link</button>
+            <a id="owner-approval-link" hidden>Open owner approval</a>
           </div>
+          <p id="invoice-share-status" class="context-help" role="status"></p>
         </article>
         <article id="receipt-card" class="room-card role-panel" hidden>
           <div class="panel-header"><h3>Settlement receipt</h3><span data-tone="positive">Confirmed</span></div>

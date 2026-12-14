@@ -131,7 +131,10 @@ with isolated_profile() as profile:
             assert blocked
             print('PASS V2 browser recovery after reload, indexed dashboard, feature gates and wrong-network wallet rejection (simulated wallet response)',flush=True)
         if '--public-v2' in sys.argv:
-            load('dashboard.html?program=1')
+            load('index.html')
+            destination = evaljs("document.querySelector('.actions a.secondary').getAttribute('href')")
+            assert destination == './dashboard.html?program=1&case=campus'
+            load(destination.removeprefix('./'))
             until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length>=3",60)
             assert 'Campus Innovation Grants' in evaljs("document.querySelector('#program-title').textContent")
             assert '3.5 GNOT' in evaljs("document.querySelector('#program-rooms').textContent")
@@ -139,6 +142,11 @@ with isolated_profile() as profile:
             assert proof['invoice']['state']=='paid',proof
             assert proof['receipt']['amount']=='500000',proof
             assert proof['hash']=='QOuy5okLecoJe0eGzDmHfPipCJQoZ4wJwK7Jj2UXSeY=',proof
+            assert evaljs("!document.querySelector('#campus-receipt').hidden")
+            case_receipt = evaljs("document.querySelector('#campus-receipt a').getAttribute('href')")
+            load(case_receipt.removeprefix('./'))
+            until("!document.querySelector('#receipt-card').hidden",45)
+            assert 'AV-104-V2' in evaljs("document.querySelector('#invoice-heading').textContent")
             load('payments.html?invoice=2')
             until("document.querySelector('#invoice-state').textContent==='Paid on Onyx' && !document.querySelector('#receipt-card').hidden",60)
             assert evaljs("document.querySelector('#native-receipt').getAttribute('href').endsWith('grantviews:receipt/2')")
@@ -258,8 +266,14 @@ with isolated_profile() as profile:
             inject([{**r,'funded':str((i+2)*1000000),'available':str((i+2)*1000000),'deposit':''} for i,r in enumerate(rooms)])
             assert evaljs("document.querySelector('#fund-batch-panel').hidden && Array.from(document.querySelectorAll('.deposit')).every(n=>n.hidden)")
             assert 'fully funded' in evaljs("document.querySelector('#bulk-overview').textContent")
+            destination = evaljs("document.querySelector('.open-vendor-link').getAttribute('href')")
+            assert evaljs("!document.querySelector('.copy-vendor-link').hidden")
             evaljs("localStorage.removeItem("+json.dumps(key)+");window.dispatchEvent(new StorageEvent('storage',{key:"+json.dumps(key)+"}))")
-            print('PASS visible batch UX, 3-room limit, explicit totals, editable deposits, fully-funded state and 8 responsive/theme layouts; no signing',flush=True)
+            load(destination.removeprefix('./'))
+            assert evaljs("document.querySelector('#vendor-form').elements.grantRoom.value==='5'")
+            assert evaljs("document.querySelector('#vendor-form').elements.treasury.value") == treasury[0]
+            assert evaljs("!document.querySelector('#vendor-view').hidden")
+            print('PASS batch funding and prefilled vendor handoff; 8 responsive/theme layouts; no signing',flush=True)
         if '--payment-guidance' in sys.argv:
             # Actual Onyx records, read only; no wallet signatures or broadcasts.
             for invoice,room,expected in [('6','5','This invoice is voided'),('7','5','Payment already confirmed')]:
@@ -296,6 +310,14 @@ with isolated_profile() as profile:
                 assert evaljs("(async()=>{const {deployment:d}=await import('./deployment.mjs');return d.chainId==='onyx-1' && d.signingEnabled && !!d.realm})()")
             print('PASS network selector round trips, mainnet signing lock, isolated deployment config and 8 mainnet theme/viewport layouts',flush=True)
         if '--full-testnet' in sys.argv:
+            load('setup.html')
+            for state, expected in [('missing','Install Adena'),('locked','Unlock Adena'),('wrong-network','Switch Adena')]:
+                detail = json.dumps({'state':state})
+                result = evaljs("(()=>{window.dispatchEvent(new CustomEvent('grant-wallet-state',{detail:"+detail+"}));return document.querySelector('#program-wallet-instruction').textContent})()")
+                assert expected in result,(state,result)
+            evaljs("localStorage.removeItem('grant-rooms/onyx-v2/funder');true")
+            load('governance.html?room=5&approve=7')
+            assert evaljs("(()=>{const f=document.querySelector('#action-form').elements;return f.operation.value==='ApproveInvoice' && f.id.value==='5' && f.extra.value==='7'})()")
             # Simulate Onyx preflight and Adena. The stub records the request and cancels it.
             signer = 'g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7'
             call('Page.addScriptToEvaluateOnNewDocument', {'source': '''
@@ -319,12 +341,13 @@ with isolated_profile() as profile:
                     const path = JSON.parse(url.searchParams.get('path'))
                     const value = path === 'vm/qpkgmeta_json'
                         ? {status: 'live', path: atob(JSON.parse(url.searchParams.get('data')))}
-                        : '10000000ugnot'
+                        : '0ugnot'
                     return Response.json({result: {response: {ResponseBase: {Error: null, Data: btoa(JSON.stringify(value))}}}})
                 }
             ''' % json.dumps(signer)})
             load('setup.html')
             until("document.querySelector('[name=owner]').value === " + json.dumps(signer))
+            until("!document.querySelector('#program-get-funds').hidden && document.querySelector('#program-wallet-instruction').textContent.includes('request test GNOT')")
             assert evaljs("!document.querySelector('#qa-name-help') || document.querySelector('#qa-name-help').hidden")
             assert evaljs("!document.querySelector('#add-one').hidden && !document.querySelector('#room-advanced').hidden")
             assert evaljs("document.querySelector('#network-select').value === 'onyx' && !document.querySelector('.release-preview-banner')")

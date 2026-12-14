@@ -112,9 +112,13 @@ for(const [label,values] of operationGroups){
  form.elements.operation.append(group)
 }
 // Preserve the established default instead of implicitly selecting a transfer.
-form.elements.operation.value='FreezeRoom'
+const route = new URLSearchParams(location.search)
+const roomID = route.get('room')
+const invoiceID = route.get('approve')
+form.elements.operation.value=roomID && invoiceID ? 'ApproveInvoice' : 'FreezeRoom'
 form.elements.operation.onchange=fields;fields()
-const roomID=new URLSearchParams(location.search).get('room');if(roomID)form.elements.id.value=roomID
+if (roomID) form.elements.id.value=roomID
+if (roomID && invoiceID) form.elements.extra.value=invoiceID
 $('release-status').textContent=deployment.lifecycle?(readOnly?'Review only. Governance signing is disabled.':'Changes require approval from the authorized wallet.'):'Governance is unavailable on this network.'
 try{restorePreviewStorage(localStorage,key,deployment.version,Boolean);pending=stored()}catch(error){ready=false;notice(error.name==='PendingStorageConflict'?error.message:'Browser storage is unavailable. Enable site storage before continuing.')}
 $('connect').onclick=()=>run(async()=>{form.elements.signer.value=await walletAccount();notice('')})

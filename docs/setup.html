@@ -33,6 +33,16 @@
       <p id="notice" class="notice" role="status"></p>
     </div>
     <section class="program-switch"><div class="switch-top"><div><h2>Program workspace</h2><p id="workspace-context">New program</p></div><div class="panel-actions"><a href="./dashboard.html" class="text-link">All programs</a><button class="button button-outline" id="new-program" type="button">New program</button></div></div><details class="quiet-details"><summary>Open another program or draft</summary><form id="restore-program"><div class="input-grid"><label>Program ID<input name="program" inputmode="numeric" placeholder="e.g. 1"></label><label>Saved draft<select id="archive-select"><option value="">Choose a draft</option></select></label></div><div class="panel-actions"><button class="button button-outline" type="submit">Open program</button><button class="button button-outline" type="button" id="restore-archive">Open draft</button></div><p class="context-help">Drafts are stored on this device. Confirmed programs are public on Onyx.</p></form></details></section>
+    <section id="program-wallet-guide" class="workspace-panel" aria-labelledby="program-wallet-title" hidden>
+      <h2 id="program-wallet-title">Get ready to create a program</h2>
+      <p id="program-wallet-instruction" role="status"></p>
+      <p class="context-help">Use test GNOT on Onyx. Network fees apply separately from the amount you deposit into a room.</p>
+      <div class="panel-actions">
+        <a id="program-install-wallet" class="button button-outline" href="https://docs.gno.land/users/third-party-wallets/">Install Adena</a>
+        <a id="program-check-wallet" class="button button-outline" href="#wallet-connect">Go to wallet controls</a>
+        <a id="program-get-funds" class="button button-outline" href="https://faucet.gno.land/" target="_blank" rel="noopener">Get test GNOT</a>
+      </div>
+    </section>
     <form id="workspace-form" class="workspace-form">
       <section class="workspace-panel program-panel" aria-labelledby="program-title">
         <div class="panel-header"><h2 id="program-title">Program details</h2><span id="program-state">Draft</span></div>
@@ -97,7 +107,8 @@
       </div>
       <dl class="room-balances"><div><dt>Planned</dt><dd class="planned"></dd></div><div><dt>Confirmed funding</dt><dd class="funded"></dd></div><div><dt>Available</dt><dd class="available"></dd></div></dl>
       <label class="deposit" hidden>Deposit now (test GNOT)<input name="deposit" inputmode="decimal"></label>
-      <div class="panel-actions"><button type="button" class="button button-primary room-action"></button><button type="button" class="button button-outline remove-room">Remove draft</button><a class="public-room" hidden>Public room</a></div>
+      <div class="panel-actions"><button type="button" class="button button-primary room-action"></button><button type="button" class="button button-outline remove-room">Remove draft</button><a class="public-room" hidden>Public room</a><a class="open-vendor-link" hidden>Open vendor form</a><button type="button" class="button button-outline copy-vendor-link" hidden>Copy vendor link</button></div>
+      <p class="vendor-link-status context-help" role="status"></p>
     </article>
   </template>
   <dialog id="review" aria-labelledby="review-title">

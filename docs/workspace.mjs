@@ -1,3 +1,4 @@
+import {copyLink,vendorInvoiceURL} from './handoff.mjs'
 import {withWalletLock} from './acceptance.mjs'
 import {keyedAction,operationKind,recoverAction} from './requests.mjs'
 import {restorePreviewStorage} from './storage.mjs'
@@ -75,6 +76,12 @@ function renderRoom(room, index, locked) {
   const fullyFunded=Boolean(room.id&&BigInt(room.funded||'0')>=BigInt(micro(room.allocation)))
   card.querySelector('.deposit').hidden = !room.id||fullyFunded||Boolean(deployment.walletQA)||deployment.signingEnabled===false
   link(card.querySelector('.public-room'), room.id && ledgerWeb + ':room/' + room.id)
+  const vendorLink = room.id && room.treasury && funded && deployment.signingEnabled!==false && !deployment.walletQA
+    ? vendorInvoiceURL(room.id, room.treasury) : ''
+  link(card.querySelector('.open-vendor-link'), vendorLink)
+  const copyVendor = card.querySelector('.copy-vendor-link')
+  copyVendor.hidden = !vendorLink
+  copyVendor.onclick = () => copyLink(vendorLink, card.querySelector('.vendor-link-status'), 'Vendor link copied. Send it to the vendor so the room is already filled in.')
   for (const field of card.querySelectorAll('input')) {
     field.value = room[field.name] || ''
     field.disabled = locked || Boolean(room.id && field.name !== 'deposit')
@@ -138,6 +145,22 @@ function updateBulkControls(locked=!ready||busy||Boolean(draft.pending)){
   $('next-deposit').disabled=locked||readOnly||!planned.length
 }
 function updateOwnerAction(wallet){const node=$('connect');node.hidden=Boolean(draft.programId)||wallet.state!=='connected'||draft.owner===wallet.address;node.textContent='Use connected wallet'}
+function showWalletGuide(wallet) {
+  const connected = wallet.state === 'connected'
+  const balanceKnown = wallet.native != null
+  const funded = connected && balanceKnown && BigInt(wallet.native) > 0n
+  $('program-wallet-guide').hidden = deployment.chainId!=='onyx-1' || deployment.signingEnabled===false || Boolean(draft.programId) || funded
+  $('program-install-wallet').hidden = !['missing','checking'].includes(wallet.state)
+  $('program-check-wallet').hidden = connected
+  $('program-get-funds').hidden = !connected || !balanceKnown
+  $('program-wallet-instruction').textContent = ({
+    missing:'Install Adena or enable its access to this site, then check your wallet.',
+    locked:'Unlock Adena, then check your wallet to continue.',
+    'wrong-network':'Switch Adena to Onyx testnet, then check your wallet.',
+    connected:balanceKnown?'Copy your wallet address above and request test GNOT from the Onyx faucet.':
+      'Your wallet is connected. If the balance is unavailable, use Refresh wallet above.',
+  })[wallet.state] || 'Connect Adena on Onyx testnet to create your program.'
+}
 function render() {
   const locked = !ready || busy || Boolean(draft.pending)
   for (const name of ['programName', 'template', 'owner']) {
@@ -146,7 +169,7 @@ function render() {
   }
   $('connect').disabled = locked
   $('retry-pending').textContent='Review saved request'
-  const wallet=getWalletSnapshot(); updateOwnerAction(wallet)
+  const wallet=getWalletSnapshot(); updateOwnerAction(wallet); showWalletGuide(wallet)
   $('workspace-title').textContent=draft.programId?draft.programName:'Create a program'
   $('workspace-context').textContent=draft.programId?'Program #'+draft.programId:'New program'
   const qa=Boolean(deployment.walletQA),roomReadOnly=qa||deployment.signingEnabled===false,cliDisabled=qa||Boolean(deployment.acceptanceOwner)||deployment.walletOnly||deployment.signingEnabled===false
@@ -519,7 +542,7 @@ try {
   ready = false
   say(error.name==='PendingStorageConflict'?error.message:'Browser storage is unavailable or unreadable. Enable site storage before using this workspace.')
 }
-window.addEventListener('grant-wallet-state',e=>{const a=e.detail;if(busy||draft.pending||!ready)return;if(a.state==='connected'&&!draft.programId&&!draft.owner){change(()=>{draft.owner=address(a.address)});render()}else updateOwnerAction(a);if(a.state==='connected'&&draft.owner&&draft.owner!==a.address)say(draft.programId?'Connected wallet is not the program owner.':'Switch wallets or select Use connected wallet.')})
+window.addEventListener('grant-wallet-state',e=>{const a=e.detail;showWalletGuide(a);if(busy||draft.pending||!ready)return;if(a.state==='connected'&&!draft.programId&&!draft.owner){change(()=>{draft.owner=address(a.address)});render()}else updateOwnerAction(a);if(a.state==='connected'&&draft.owner&&draft.owner!==a.address)say(draft.programId?'Connected wallet is not the program owner.':'Switch wallets or select Use connected wallet.')})
 render()
 const params=new URLSearchParams(location.search)
 if (ready && draft.pending?.hash) process(() => verify(draft.pending.hash))
