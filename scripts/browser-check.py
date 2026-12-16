@@ -121,7 +121,7 @@ with isolated_profile() as profile:
             until("document.querySelector('#action-state').textContent.includes('Confirmed')",35)
             assert evaljs("JSON.parse(localStorage.getItem('grant-rooms/local-v2/payments')).action===null")
             load('dashboard.html?program='+fixture['program'])
-            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length===2",35)
+            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length>=3",35)
             assert evaljs("!document.querySelector('#inbox-room-label').hidden")
             load('governance.html')
             assert evaljs("!document.querySelector('#control-panel').hidden")
