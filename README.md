@@ -4,7 +4,7 @@
 
 Grant Rooms is a grant treasury and invoice workspace on Gno.land. A program owner gives each grant a budget and an assigned manager. Vendors submit invoices to a specific room. A manager pays from that room’s treasury, and anyone can verify the payment against a public receipt.
 
-[Open Grant Rooms](https://ay-obami.github.io/grant-rooms/) · [Explore the live campus program](https://ay-obami.github.io/grant-rooms/dashboard.html?program=1&case=campus) · [Verify a payment](https://ay-obami.github.io/grant-rooms/payments.html?invoice=1)
+[Open Grant Rooms](https://ay-obami.github.io/grant-rooms/) · [Explore the live campus program](https://ay-obami.github.io/grant-rooms/dashboard.html?program=6&case=campus) · [View the campus demo invoice](https://ay-obami.github.io/grant-rooms/payments.html?invoice=9)
 
 > **Live on Gno.land Onyx testnet (`onyx-1`).** Signed actions use Adena and test GNOT. The mainnet view is read-only.
 
@@ -21,11 +21,11 @@ Room governance supports spending freezes, manager rotation, owner transfer, clo
 
 ## Verify the demo
 
-1. Open [Campus Innovation Grants](https://ay-obami.github.io/grant-rooms/dashboard.html?program=1&case=campus). Compare Blue and Red’s treasury addresses and current available balances.
-2. Open [invoice AV-104-V2](https://ay-obami.github.io/grant-rooms/payments.html?invoice=1). The receipt shows a **1 test GNOT** payment from Blue at block **1,765,951**.
-3. Inspect the [native receipt in Gnoweb](https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:receipt/1). Use the [Onyx acceptance record](docs/onyx-release-acceptance.md) to review signed workflows, wrong-room prevention, and balance checks.
+1. Open [Campus Innovation Grants](https://ay-obami.github.io/grant-rooms/dashboard.html?program=6&case=campus). Compare Campus Events Grant and Student Research Grant. Each room has its own treasury address and started with 5 test GNOT.
+2. Open [invoice AV-RENTAL-001](https://ay-obami.github.io/grant-rooms/payments.html?invoice=9). The 1 test GNOT projector rental is payable only by Campus Events Grant.
+3. Inspect an [earlier settled invoice in Gnoweb](https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:receipt/1). Use the [Onyx acceptance record](docs/onyx-release-acceptance.md) to review signed workflows, wrong-room prevention, and balance checks.
 
-The landing page also shows a historical snapshot after that invoice. The workspace shows live balances, which can reflect later transactions. To try the write workflow, connect Adena on Onyx, get [test GNOT](https://faucet.gno.land/), and create a program with your own wallet. Budget amounts and transaction fees are separate.
+The landing page shows the initial budgets. The workspace reads current balances and invoice status from Onyx. To try the write workflow, connect Adena on Onyx, get [test GNOT](https://faucet.gno.land/), and create a program with your own wallet. Budget amounts and transaction fees are separate.
 
 ## Architecture
 
@@ -38,7 +38,7 @@ The landing page also shows a historical snapshot after that invoice. The worksp
 
 Each room has a native Gno sub-realm address derived from the deployed treasury realm and room ID. The vendor invoice fixes the room address, recipient, and amount. During payment, the treasury realm moves the funds and the vendor realm checks the caller and native balance changes before recording settlement. A successful payment commits the transfer, room accounting, and receipt together. The contract checks the assigned manager, invoice status, available funding, and any required owner approval. Direct transfers appear as untracked funds and cannot be spent as part of the room’s tracked budget.
 
-The [deployment manifest](docs/deployment.mjs) lists the Onyx realm paths, RPC endpoints, and deployed source reference. The Gnoweb entry point is the [public program ledger](https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/1).
+The [deployment manifest](docs/deployment.mjs) lists the Onyx realm paths, RPC endpoints, and deployed source reference. The Gnoweb entry point is the [public program ledger](https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/6).
 
 ## Run and verify locally
 

@@ -39,7 +39,7 @@
           <p class="lede">Separate grant budgets, give managers controlled spending authority, and verify every vendor payment against a shared public receipt.</p>
           <div class="actions">
             <a class="button primary" href="./setup.html?new=1">Create a program <span class="arrow" aria-hidden="true"></span></a>
-            <a class="button secondary" href="./dashboard.html?program=1&amp;case=campus">Explore the case study <span class="arrow external" aria-hidden="true"></span></a>
+            <a class="button secondary" href="./dashboard.html?program=6&amp;case=campus">Explore the case study <span class="arrow external" aria-hidden="true"></span></a>
           </div>
           <p class="network-note">Onyx testnet · Public records, no wallet required.</p>
         </div>
@@ -52,33 +52,33 @@
           <div class="preview-main">
             <div class="preview-heading">
               <div><p class="preview-label">Campus grant case study</p><h2 id="preview-title">Campus Innovation Grants</h2></div>
-              <a class="preview-link" href="https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/1">View program <span class="arrow external" aria-hidden="true"></span></a>
+              <a class="preview-link" href="https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/6">View program <span class="arrow external" aria-hidden="true"></span></a>
             </div>
             <div class="switcher" aria-label="Program activity" hidden>
               <button type="button" id="budget-tab" aria-controls="budget-panel">Budgets</button>
-              <button type="button" id="receipt-tab" aria-controls="receipt-panel">Receipt</button>
+              <button type="button" id="receipt-tab" aria-controls="receipt-panel">Invoice</button>
             </div>
             <div id="budget-panel" class="preview-panel">
               <table class="budgets">
-                <caption>Historical balances after invoice AV-104-V2 · test GNOT</caption>
+                <caption>Starting balances · test GNOT</caption>
                 <thead><tr><th scope="col">Grant room</th><th scope="col">Funded</th><th scope="col">Available</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row"><span class="room-icon blue" aria-hidden="true">B</span> Blue Team</th><td>5.00</td><td><strong>4.00</strong></td></tr>
-                  <tr><th scope="row"><span class="room-icon red" aria-hidden="true">R</span> Red Team</th><td>5.00</td><td><strong>5.00</strong></td></tr>
+                  <tr><th scope="row"><span class="room-icon blue" aria-hidden="true">E</span> Campus Events Grant</th><td>5.00</td><td><strong>5.00</strong></td></tr>
+                  <tr><th scope="row"><span class="room-icon red" aria-hidden="true">R</span> Student Research Grant</th><td>5.00</td><td><strong>5.00</strong></td></tr>
                 </tbody>
               </table>
             </div>
             <div id="receipt-panel" class="preview-panel">
               <dl class="receipt-details">
-                <div><dt>Invoice</dt><dd>AV-104-V2</dd></div>
-                <div><dt>Paying grant</dt><dd>Blue Team</dd></div>
-                <div><dt>Vendor received</dt><dd>1 test GNOT</dd></div>
-                <div><dt>Confirmed block</dt><dd>1,765,951</dd></div>
+                <div><dt>Invoice</dt><dd>AV-RENTAL-001</dd></div>
+                <div><dt>Authorized grant</dt><dd>Campus Events Grant</dd></div>
+                <div><dt>Invoice amount</dt><dd>1 test GNOT</dd></div>
+                <div><dt>Expense</dt><dd>Projector rental</dd></div>
               </dl>
             </div>
-            <a class="receipt-link" href="./payments.html?invoice=1&amp;room=1">
-              <span class="receipt-icon" aria-hidden="true">✓</span>
-              <span><strong>Invoice AV-104-V2 settled</strong><small>Blue paid 1 test GNOT to the vendor</small></span>
+            <a class="receipt-link" href="./payments.html?invoice=9">
+              <span class="receipt-icon" aria-hidden="true">#</span>
+              <span><strong>View the projector rental invoice</strong><small>Campus Events Grant · 1 test GNOT</small></span>
               <span class="receipt-arrow arrow external" aria-hidden="true"></span>
             </a>
           </div>
@@ -102,13 +102,13 @@
         </article>
         <article class="workflow-card">
           <div class="card-visual invoice-visual" aria-hidden="true">
-            <div class="invoice-paper"><span>Invoice AV-104-V2</span><strong>1.00 GNOT</strong><span>Assigned to Blue Team</span></div>
+            <div class="invoice-paper"><span>Invoice AV-RENTAL-001</span><strong>1.00 GNOT</strong><span>Assigned to Campus Events Grant</span></div>
           </div>
           <div class="card-copy"><p class="role">Vendor and manager</p><h3>Review and pay</h3><p>The vendor specifies the amount and paying room. The assigned manager reviews the exact terms before signing the payment.</p></div>
         </article>
         <article class="workflow-card">
           <div class="card-visual receipt-visual" aria-hidden="true">
-            <div class="receipt-paper"><span class="receipt-icon">✓</span><span><strong>Settlement confirmed</strong><small>Blue Team · AV-104-V2</small></span></div>
+            <div class="receipt-paper"><span class="receipt-icon">✓</span><span><strong>Public payment receipt</strong><small>Available after settlement</small></span></div>
           </div>
           <div class="card-copy"><p class="role">Funder and vendor</p><h3>Verify the receipt</h3><p>Open one record showing which treasury paid, who received the funds, and the confirmed transaction.</p></div>
         </article>
@@ -134,12 +134,12 @@
       <div class="evidence">
         <div>
           <p class="eyebrow">Campus grant case study</p>
-          <h2 id="evidence-title">One payment. Two separate budgets.</h2>
-          <p>In a recorded Onyx campus grant scenario, two teams each received 5 test GNOT. Blue paid an invoice for 1 test GNOT while Red’s treasury remained unchanged. A simulated attempt to pay from the wrong room was rejected.</p>
+          <h2 id="evidence-title">One invoice. Two separate budgets.</h2>
+          <p>Campus Events Grant and Student Research Grant each started with 5 test GNOT. Only the Campus Events treasury can pay the 1 test GNOT projector rental invoice. Onyx rejected a simulated payment from Student Research.</p>
         </div>
         <div class="evidence-links">
-          <a href="./payments.html?invoice=1&amp;room=1"><span><strong>Inspect the paid invoice</strong><small>See the vendor, paying treasury, and amount</small></span><span class="arrow external" aria-hidden="true"></span></a>
-          <a href="https://gno.rpc.testnet.cumulo.me/tx?hash=%22YjCRII15a9VCKl9Hu9TtDYIrrPEj3V%2BXDU5%2B4jEtdSU%3D%22"><span><strong>Inspect the confirmed settlement</strong><small>View the recorded Onyx transaction</small></span><span class="arrow external" aria-hidden="true"></span></a>
+          <a href="./payments.html?invoice=9"><span><strong>View the projector rental invoice</strong><small>See the vendor, authorized treasury, and amount</small></span><span class="arrow external" aria-hidden="true"></span></a>
+          <a href="https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/6"><span><strong>Open the public ledger</strong><small>Compare both rooms on Gnoweb</small></span><span class="arrow external" aria-hidden="true"></span></a>
         </div>
       </div>
     </section>

@@ -145,25 +145,28 @@ with isolated_profile() as profile:
         if '--public-v2' in sys.argv:
             load('index.html')
             destination = evaljs("document.querySelector('.actions a.secondary').getAttribute('href')")
-            assert destination == './dashboard.html?program=1&case=campus'
+            assert destination == './dashboard.html?program=6&case=campus'
             load(destination.removeprefix('./'))
-            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length>=3",60)
+            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length===2",60)
             assert 'Campus Innovation Grants' in evaljs("document.querySelector('#program-title').textContent")
-            assert '3.5 GNOT' in evaljs("document.querySelector('#program-rooms').textContent")
+            room_names = evaljs("[...document.querySelectorAll('#program-rooms h3')].map(room=>room.textContent)")
+            assert room_names == ['Campus Events Grant · #10', 'Student Research Grant · #11'], room_names
             proof=evaljs("(async()=>{const p=await import('./onyx-payments.mjs');const invoice=await p.readInvoice('2');const receipt=await p.readSettlement('2');const hash=await p.settlementTransaction(receipt);return {invoice,receipt,hash}})()")
             assert proof['invoice']['state']=='paid',proof
             assert proof['receipt']['amount']=='500000',proof
             assert proof['hash']=='QOuy5okLecoJe0eGzDmHfPipCJQoZ4wJwK7Jj2UXSeY=',proof
-            assert evaljs("!document.querySelector('#campus-receipt').hidden")
-            case_receipt = evaljs("document.querySelector('#campus-receipt a').getAttribute('href')")
-            load(case_receipt.removeprefix('./'))
-            until("!document.querySelector('#receipt-card').hidden",45)
-            assert 'AV-104-V2' in evaljs("document.querySelector('#invoice-heading').textContent")
+            assert evaljs("!document.querySelector('#campus-invoice').hidden")
+            case_invoice = evaljs("document.querySelector('#campus-invoice a').getAttribute('href')")
+            assert case_invoice == './payments.html?invoice=9', case_invoice
+            load(case_invoice.removeprefix('./'))
+            until("document.querySelector('#invoice-heading').textContent.includes('AV-RENTAL-001')",45)
+            invoice = evaljs("(async()=>{const p=await import('./onyx-payments.mjs');return await p.readInvoice('9')})()")
+            assert invoice['room']=='g1hc8ucvux8vmwjae9ccwzvqkkc3846cdmphn8gp' and invoice['amount']=='1000000', invoice
             load('payments.html?invoice=2')
             until("document.querySelector('#invoice-state').textContent==='Paid on Onyx' && !document.querySelector('#receipt-card').hidden",60)
             assert evaljs("document.querySelector('#native-receipt').getAttribute('href').endsWith('grantviews:receipt/2')")
-            print('PASS the public invoice link opens the current Onyx receipt directly',flush=True)
-            print('PASS actual public V2 browser RPC, 3-room dashboard and exact invoice 2 settlement hash',flush=True)
+            print('PASS the campus program opens its invoice with the expected treasury and amount',flush=True)
+            print('PASS public Onyx browser RPC and historical invoice 2 settlement hash',flush=True)
         if '--live-role-workspace' in sys.argv:
             # Use known public Onyx addresses as mocked wallet identity. No approvals or broadcasts.
             load('dashboard.html')
