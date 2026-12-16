@@ -165,8 +165,8 @@ with isolated_profile() as profile:
             load('payments.html?invoice=2')
             until("document.querySelector('#invoice-state').textContent==='Paid on Onyx' && !document.querySelector('#receipt-card').hidden",60)
             assert evaljs("document.querySelector('#native-receipt').getAttribute('href').endsWith('grantviews:receipt/2')")
-            print('PASS the public invoice link opens the current Onyx receipt directly',flush=True)
-            print('PASS actual public V2 browser RPC, 3-room dashboard and exact invoice 2 settlement hash',flush=True)
+            print('PASS the campus program opens its invoice with the expected treasury and amount',flush=True)
+            print('PASS public Onyx browser RPC and historical invoice 2 settlement hash',flush=True)
         if '--live-role-workspace' in sys.argv:
             # Use known public Onyx addresses as mocked wallet identity. No approvals or broadcasts.
             load('dashboard.html')
