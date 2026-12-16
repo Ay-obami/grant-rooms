@@ -121,7 +121,7 @@ with isolated_profile() as profile:
             until("document.querySelector('#action-state').textContent.includes('Confirmed')",35)
             assert evaljs("JSON.parse(localStorage.getItem('grant-rooms/local-v2/payments')).action===null")
             load('dashboard.html?program='+fixture['program'])
-            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length>=3",35)
+            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length===2",35)
             assert evaljs("!document.querySelector('#inbox-room-label').hidden")
             load('governance.html')
             assert evaljs("!document.querySelector('#control-panel').hidden")
@@ -145,20 +145,23 @@ with isolated_profile() as profile:
         if '--public-v2' in sys.argv:
             load('index.html')
             destination = evaljs("document.querySelector('.actions a.secondary').getAttribute('href')")
-            assert destination == './dashboard.html?program=1&case=campus'
+            assert destination == './dashboard.html?program=6&case=campus'
             load(destination.removeprefix('./'))
-            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length>=3",60)
+            until("!document.querySelector('#program-view').hidden && document.querySelector('#program-rooms').children.length===2",60)
             assert 'Campus Innovation Grants' in evaljs("document.querySelector('#program-title').textContent")
-            assert '3.5 GNOT' in evaljs("document.querySelector('#program-rooms').textContent")
+            room_names = evaljs("[...document.querySelectorAll('#program-rooms h3')].map(room=>room.textContent)")
+            assert room_names == ['Campus Events Grant · #10', 'Student Research Grant · #11'], room_names
             proof=evaljs("(async()=>{const p=await import('./onyx-payments.mjs');const invoice=await p.readInvoice('2');const receipt=await p.readSettlement('2');const hash=await p.settlementTransaction(receipt);return {invoice,receipt,hash}})()")
             assert proof['invoice']['state']=='paid',proof
             assert proof['receipt']['amount']=='500000',proof
             assert proof['hash']=='QOuy5okLecoJe0eGzDmHfPipCJQoZ4wJwK7Jj2UXSeY=',proof
-            assert evaljs("!document.querySelector('#campus-receipt').hidden")
-            case_receipt = evaljs("document.querySelector('#campus-receipt a').getAttribute('href')")
-            load(case_receipt.removeprefix('./'))
-            until("!document.querySelector('#receipt-card').hidden",45)
-            assert 'AV-104-V2' in evaljs("document.querySelector('#invoice-heading').textContent")
+            assert evaljs("!document.querySelector('#campus-invoice').hidden")
+            case_invoice = evaljs("document.querySelector('#campus-invoice a').getAttribute('href')")
+            assert case_invoice == './payments.html?invoice=9', case_invoice
+            load(case_invoice.removeprefix('./'))
+            until("document.querySelector('#invoice-heading').textContent.includes('AV-RENTAL-001')",45)
+            invoice = evaljs("(async()=>{const p=await import('./onyx-payments.mjs');return await p.readInvoice('9')})()")
+            assert invoice['room']=='g1hc8ucvux8vmwjae9ccwzvqkkc3846cdmphn8gp' and invoice['amount']=='1000000', invoice
             load('payments.html?invoice=2')
             until("document.querySelector('#invoice-state').textContent==='Paid on Onyx' && !document.querySelector('#receipt-card').hidden",60)
             assert evaljs("document.querySelector('#native-receipt').getAttribute('href').endsWith('grantviews:receipt/2')")

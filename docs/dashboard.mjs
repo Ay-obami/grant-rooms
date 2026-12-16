@@ -68,7 +68,7 @@ async function openRoom(id){
  $('native-program').textContent='Public room ledger'
  $('metrics').replaceChildren()
  $('program-note').textContent=''
- $('campus-receipt').hidden=true
+ $('campus-invoice').hidden=true
  renderProgramActions()
  showRooms([room])
  $('inbox-title').textContent='Invoices for '+room.name
@@ -78,7 +78,7 @@ async function openRoom(id){
 async function openProgram(id){$('program-lookup').elements.program.value=String(id);$('program-view').hidden=true;showRooms([]);message('Reading program and rooms from Onyx…');const p=await readProgram(recordId(id));const count=BigInt(p.roomCount);const limit=Number(count>50n?50n:count);const rooms=[];let failed=0
 for(let i=1;i<=limit;i+=5){const batch=await Promise.allSettled(Array.from({length:Math.min(5,limit-i+1)},(_,j)=>readProgramRoomID(p.id,String(i+j)).then(readRoom).then(withBalance)));for(const r of batch){if(r.status==='fulfilled')rooms.push(r.value);else failed++}}
 displayedProgram=p;displayedRooms=rooms
-$('program-view').hidden=false;$('campus-receipt').hidden=!(p.id==='1' && params.get('case')==='campus');$('program-title').textContent=p.name+' · #'+p.id;$('program-owner').textContent=p.owner;$('manage-program').href='./setup.html?program='+encodeURIComponent(p.id);$('native-program').href=ledgerWeb+':program/'+p.id;$('native-program').textContent='Public ledger';$('inbox-title').textContent='Room invoices'
+$('program-view').hidden=false;$('campus-invoice').hidden=!(deployment.chainId==='onyx-1' && p.id===$('campus-invoice').dataset.program && params.get('case')==='campus');$('program-title').textContent=p.name+' · #'+p.id;$('program-owner').textContent=p.owner;$('manage-program').href='./setup.html?program='+encodeURIComponent(p.id);$('native-program').href=ledgerWeb+':program/'+p.id;$('native-program').textContent='Public ledger';$('inbox-title').textContent='Room invoices'
 const values=totals(rooms);$('metrics').replaceChildren(...Object.entries(values).map(([name,value])=>{const div=el('div',null,'metric');div.append(el('p',name[0].toUpperCase()+name.slice(1)),el('strong',(failed>0||count>BigInt(limit)||(name==='available'&&rooms.some(r=>r.available==null)))?'Unavailable':gnot(value)),el('p','test GNOT'));return div}))
 const incomplete=failed>0||count>BigInt(limit)||rooms.some(r=>r.available==null);$('program-note').textContent=incomplete?'Incomplete records: '+rooms.length+' of '+count+' rooms loaded; incomplete totals are withheld. Consult the native ledger for complete records.':'Totals include all '+count+' rooms in this program.'
 renderProgramActions();showRooms(rooms);message(incomplete?'Program read incomplete; some totals cannot be verified.':'Program loaded from Onyx.');$('program-view').scrollIntoView({block:'start'})
