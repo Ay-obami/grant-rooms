@@ -1,76 +1,79 @@
 # Grant Rooms
 
-> **Onyx V2 public testnet release:** signed Adena workflows, isolated native treasuries, atomic batches, receipt verification, governance and fund recovery. Mainnet is read-only until its contracts are deployed and verified. Use test GNOT only. See [acceptance evidence](docs/onyx-release-acceptance.md) and [release manifest](docs/deployment.mjs).
+**Give each grant its own treasury. Verify every payment.**
 
-Give every grant its own treasury. Pay a vendor-issued invoice once and let the vendor and funder verify the same settlement.
+Grant Rooms is a grant treasury and invoice workspace on Gno.land. A program owner gives each grant a budget and an assigned manager. Vendors submit invoices to a specific room. A manager pays from that room’s treasury, and anyone can verify the payment against a public receipt.
 
-Grant Rooms is a solo Gnome Tavern project for Gno.land. In the campus walkthrough, Blue pays a vendor invoice from its own budget. Red keeps its balance, and the vendor’s receipt identifies which grant paid.
+[Open Grant Rooms](https://ay-obami.github.io/grant-rooms/) · [Explore the live campus program](https://ay-obami.github.io/grant-rooms/dashboard.html?program=1&case=campus) · [Verify a payment](https://ay-obami.github.io/grant-rooms/payments.html?invoice=1)
 
-[Open the public release](https://ay-obami.github.io/grant-rooms/), [set up a program](https://ay-obami.github.io/grant-rooms/setup.html), or [try invoices and payments](https://ay-obami.github.io/grant-rooms/payments.html). The [landing narration](docs/landing-narration.md) covers the demo opening. To preview the landing page locally, run `python3 -m http.server 8000 --directory docs` and open `http://localhost:8000`.
+> **Live on Gno.land Onyx testnet (`onyx-1`).** Signed actions use Adena and test GNOT. The mainnet view is read-only.
 
-## Build status
+## What you can do
 
-The V2 contracts are live on Onyx and the planned signed wallet workflows and payment prevention UI checks have passed. The [final acceptance record](docs/onyx-release-acceptance.md) distinguishes actual transactions, read-only verification, simulations and remaining limitations. Both wallet accounts were controlled by one tester; independent operator and developer trials, a security audit and mainnet deployment remain outstanding.
+| Role | Workflow |
+| --- | --- |
+| Program owner | Create programs and rooms, set allocations, deposit funds, assign managers, and configure approval thresholds. The workspace opens your programs when you connect. |
+| Room manager | See your assigned rooms and open invoices. Review the room, recipient, amount, and available balance before signing a payment. |
+| Vendor | Use a shared room link to issue an invoice from your wallet. Track its status in **Invoices I issued**, or void an unpaid invoice you issued. The issuing wallet receives the payment. |
+| Public reviewer | Read program budgets, treasury balances, invoice status, and settlement receipts from shared links without a wallet. |
 
-## Run the local smoke test
+Room governance supports spending freezes, manager rotation, owner transfer, closure, and return of remaining funds under the room’s closure rules. The program owner can batch room creation and funding. A single wallet can hold more than one role.
 
-For the V2 contract suite, run `bash scripts/bootstrap-gno.sh --onyx` then `GRANT_ROOMS_GNO_VERSION=v1.8.1-rc.1 bash scripts/smoke-local.sh`. Run `node --test tests/client.test.mjs` for client tests and `python3 scripts/browser-check.py --release-candidate --network-switch --batch-ux --public-v2 --payment-guidance --premium-offline` for optional read-only browser checks (Chrome, requests and websocket-client).
+## Verify the demo
 
+1. Open [Campus Innovation Grants](https://ay-obami.github.io/grant-rooms/dashboard.html?program=1&case=campus). Compare Blue and Red’s treasury addresses and current available balances.
+2. Open [invoice AV-104-V2](https://ay-obami.github.io/grant-rooms/payments.html?invoice=1). The receipt shows a **1 test GNOT** payment from Blue at block **1,765,951**.
+3. Inspect the [native receipt in Gnoweb](https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:receipt/1). Use the [Onyx acceptance record](docs/onyx-release-acceptance.md) to review signed workflows, wrong-room prevention, and balance checks.
 
-Use Linux x86_64 with Bash, Git, curl, Python 3, and GNU coreutils. The bootstrap pins Gno [`v1.8.0-rc.1`](https://github.com/gnolang/gno/releases/tag/v1.8.0-rc.1) at commit `fc79041f4cd1a7b3ed4b316dc5ac14162eb78730`, the release used by the Onyx feasibility work. It verifies the release binary checksums and stores the toolchain under the checkout’s ignored `.tools/` directory.
+The landing page also shows a historical snapshot after that invoice. The workspace shows live balances, which can reflect later transactions. To try the write workflow, connect Adena on Onyx, get [test GNOT](https://faucet.gno.land/), and create a program with your own wallet. Budget amounts and transaction fees are separate.
 
-```sh
-bash scripts/bootstrap-gno.sh
-bash scripts/smoke-local.sh
+## Architecture
+
+| Component | Responsibility |
+| --- | --- |
+| [Grant treasury realm](realms/grantrooms) | Program and room records, native sub-realm treasuries, funding, spending authorization, and lifecycle governance. |
+| [Vendor invoice realm](realms/grantvendor) | Invoice terms, issuer authorization, settlement status, and receipts. Verifies the paying room and the native transfer. |
+| [Public views realm](realms/grantviews) | Gnoweb views of committed programs, rooms, invoices, and receipts. |
+| [Web app](docs) | Static browser application with role-based discovery, Adena transaction review, and public views. |
+
+Each room has a native Gno sub-realm address derived from the deployed treasury realm and room ID. The vendor invoice fixes the room address, recipient, and amount. During payment, the treasury realm moves the funds and the vendor realm checks the caller and native balance changes before recording settlement. A successful payment commits the transfer, room accounting, and receipt together. The contract checks the assigned manager, invoice status, available funding, and any required owner approval. Direct transfers appear as untracked funds and cannot be spent as part of the room’s tracked budget.
+
+The [deployment manifest](docs/deployment.mjs) lists the Onyx realm paths, RPC endpoints, and deployed source reference. The Gnoweb entry point is the [public program ledger](https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/1).
+
+## Run and verify locally
+
+**Frontend.** Clone the repository and serve `docs/` with Python 3. The checked-in configuration uses public Onyx.
+
+```bash
+git clone https://github.com/Ay-obami/grant-rooms.git
+cd grant-rooms
+python3 -m http.server 8000 --directory docs
 ```
 
-The smoke test starts an isolated `dev` chain on a loopback port and creates disposable signers. It verifies room funding and isolation, manager and vendor authorization, exact settlement, receipts, and replay protection. Two independent clients submit payment for the same invoice, and the test checks that exactly one payment and receipt are recorded.
+Open [localhost:8000](http://localhost:8000/). Use a disposable Onyx wallet to test signed actions.
 
-The runner loads a rollback fixture into a temporary copy of the Grant Rooms realm. It stages a short transfer and a spend entry, then lets the real vendor reject the balance mismatch. The test checks both native balances, grant accounting, and invoice state before retrying. Production deployments use the source under `realms/`. The script stops the node and removes the temporary realm and disposable wallets when it exits.
+**Checks.** The workflow uses Node.js 22 and Python 3.12. The contract bootstrap uses Linux x86-64, Bash, Git, curl, and GNU coreutils. Browser checks also require Chrome, `requests`, and `websocket-client`.
 
-The public testnet uses chain ID `onyx-1` and RPC `https://rpc.onyx.testnets.gno.land:443`. The [Onyx deployment guide](docs/onyx-deployment.md) records the live package paths, public links, and signed deployment evidence. The [campus demo evidence](docs/onyx-demo-evidence.md) links both rooms, the paid invoice, and the public payment and rejection results.
+```bash
+node --test tests/client.test.mjs
+bash scripts/bootstrap-gno.sh --onyx
+GRANT_ROOMS_GNO_VERSION=v1.8.1-rc.1 bash scripts/smoke-local.sh
+python3 -m pip install requests websocket-client
+python3 scripts/browser-check.py
+```
 
-## Shareable gnoweb views
+The smoke test starts a disposable local chain and checks authorization, treasury isolation, atomic batches, duplicate settlement, rollback, governance, and receipts. [CI workflow](.github/workflows/verify.yml)
 
-The [public V2 Onyx ledger](https://onyx.testnets.gno.land/r/g1zdu6egnzcx2dcqazmhu24ktycj73yh23fsgjx7/grantviews:program/1) reads the deployed grant and invoice records in GNOT. Each page links back to its original realm record.
+To reconcile a known public payment without signing, run the following command for program 4, room 5, and invoice 7. It prints the committed records, reconciled balances, and settlement hash.
 
-Open these paths on a gnoweb instance connected to the chain where the realms are deployed. The pages read committed state and are accessible without a wallet. The smoke test checks them over HTTP on a local gnoweb instance.
+```bash
+node scripts/reconcile-onyx-v2.mjs 4 5 7
+```
 
-| View | Path |
-|---|---|
-| Program directory | `/r/ayobami/grantrooms` |
-| Program and room budgets | `/r/ayobami/grantviews:program/1` |
-| Room treasury and reconciliation | `/r/ayobami/grantviews:room/1` |
-| Invoice directory | `/r/ayobami/grantvendor` |
-| Invoice terms and status | `/r/ayobami/grantviews:invoice/4` |
-| Settlement receipt | `/r/ayobami/grantviews:receipt/4` |
+## Release and evidence
 
-Replace the numeric IDs with the records you want to share. The directories and program room tables show up to ten records at a time. A paid invoice links to the receipt with the verified payer and confirmed block height.
+- [Onyx acceptance record](docs/onyx-release-acceptance.md) documents live Adena workflows and distinguishes committed transactions from UI prevention and simulated wallet checks.
+- [Release gates](docs/release-gates-v2.md) cover deployment reproduction and independent operator and integration trials.
+- [Implementation specification](docs/implementation-spec.md) describes the data model, authorization, and payment invariants.
 
-## Program and room realm
-
-The realm at `gno.land/r/ayobami/grantrooms` exposes `CreateProgram(name, template)` and `AddRoom(programID, name, team, manager, allocated)`. The program owner creates its rooms. Each room starts with one fixed manager and a planned allocation in integer `ugnot`. Setup calls require a direct user signature and reject attached funds.
-
-Use `ReadProgram`, `ReadRoom`, or the one-based `ProgramRoomID` to inspect the committed records. Room IDs are unique across programs. Each treasury is derived from the deployed realm’s package path and `rooms/<roomID>`, independent of the room’s name.
-
-The owner funds a room by calling `FundRoom(roomID)` with a native `ugnot` send. Deposits can be split across calls up to the planned allocation. Use `ReadRoomBalance(roomID)` to reconcile allocated, funded, spent, native, available, untracked, and shortfall amounts. Direct transfers appear as untracked funds and do not increase the spendable budget.
-
-The assigned manager signs `PayInvoice(roomID, invoiceID)`. The host takes the recipient and amount from the vendor’s invoice and spends from that room’s native sub-realm address. A confirmed payment updates the room’s spent balance and the invoice in one transaction.
-
-## Vendor invoice realm
-
-The realm at `gno.land/r/ayobami/grantvendor` exposes `IssueInvoice(roomAddress, amount, reference)` and `VoidInvoice(invoiceID)`. The signer is both issuer and payout recipient. The invoice binds the selected room, positive integer `ugnot` amount, and short public reference. Only the issuer can void an open invoice. Issuing and voiding reject attached funds.
-
-Use `ReadInvoice` to inspect committed terms and status. Use `ReadPayableInvoice` for payment eligibility. Only open invoices return payable terms. The vendor verifies the immediate room identity against the invoice and the approved host path, then checks both native balance changes. Use `ReadSettlement(invoiceID)` for the confirmed receipt. The `InvoiceSettled` event links the room, recipient, exact amount, denomination, and block height to the transaction.
-
-## Build backlog
-
-| Work | Issues |
-|---|---|
-| Toolchain and core payment loop | [#1](https://github.com/Ay-obami/grant-rooms/issues/1) through [#6](https://github.com/Ay-obami/grant-rooms/issues/6) |
-| Native views and public Onyx proof | [#7](https://github.com/Ay-obami/grant-rooms/issues/7) through [#9](https://github.com/Ay-obami/grant-rooms/issues/9) |
-| Landing page and product walkthrough | [#10](https://github.com/Ay-obami/grant-rooms/issues/10) through [#12](https://github.com/Ay-obami/grant-rooms/issues/12) |
-| Demo and public submission | [#15](https://github.com/Ay-obami/grant-rooms/issues/15) and [#16](https://github.com/Ay-obami/grant-rooms/issues/16) |
-| Stretch evidence | [Operator trial](https://github.com/Ay-obami/grant-rooms/issues/13) and [independent vendor integration](https://github.com/Ay-obami/grant-rooms/issues/14) |
-
-The [implementation specification](docs/implementation-spec.md) covers the funder workflow, realm interfaces, payment and receipt invariants, and the Onyx verification and demo plan.
+The signed acceptance run used two test accounts controlled by one tester. Independent operator and downstream developer trials, a security audit, and mainnet readiness remain open.
